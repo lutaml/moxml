@@ -69,6 +69,19 @@ retention beyond the binding's own constant one-document cache —
 and no identity loss, which the previous 65,536-entry wholesale
 clear traded away when it fired.
 
+=== Held-document footprint
+
+Parse-and-discard is leak-free end to end (weak registry above;
+`Document#free` for deterministic release). For documents you **hold
+and walk**, the binding's per-node Ruby wrappers dominate: measured
+on a 37KB/1951-node document, held and fully walked — C tree
+456 kB/doc, binding wrapper layer +552 kB, moxml layer +178 kB,
+versus Nokogiri's 754 kB/doc total (1.57x larger held; upstream
+leptris-ruby#147 tracks the wrapper-layer cost, with a TypedData
+suggestion). Held-workload guidance: keep documents you will not
+re-traverse in the parse-and-read lifecycle (`readonly:`, `#free`),
+and prefer `materialize` for one-shot conversion.
+
 === Lazy result sets
 
 `xpath` results and `children` node sets allocate wrapper slots on
