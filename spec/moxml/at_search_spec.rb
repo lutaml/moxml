@@ -420,3 +420,15 @@ end
       expect(doc.at("//term/definition/p").text).to eq("a")
     end
   end
+
+  describe "Text#content memo" do
+    it "memoizes and invalidates on content=" do
+      doc = Moxml.parse("<r>hello</r>")
+      t = doc.root.children.first
+      first = t.content
+      expect(t.content).to equal(first)
+      expect(t.text).to equal(first)
+      t.content = "bye"
+      expect(t.content).to eq("bye")
+    end
+  end
