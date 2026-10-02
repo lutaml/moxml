@@ -2008,7 +2008,14 @@ module Moxml
               )
             end
           else
-            node.unlink
+            begin
+              node.unlink
+            rescue ::Leptris::XML::Error => e
+              # "Not found" means the node is already in no parent
+              # list — detached by paths the wrapper layer cannot
+              # clear links for. Nokogiri's unlink is a no-op there.
+              raise unless e.message.include?("Not found")
+            end
           end
         end
 
