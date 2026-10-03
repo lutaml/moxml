@@ -383,7 +383,6 @@ RSpec.describe "Nokogiri-compatible node sugar" do
       expect(doc.root.inner_xml).to eq("<a>x</a><b/>")
     end
   end
-end
 
   describe "wrapper read memos" do
     it "Element#text memoizes and invalidates on text=/children=" do
@@ -432,3 +431,4 @@ end
       expect(t.content).to eq("bye")
     end
   end
+end
