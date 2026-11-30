@@ -46,7 +46,13 @@ module Moxml
       # 0.6.10 adapter's 2..3 arity hard-fails against it ("wrong
       # number of arguments (given 4, expected 2..3)"). The floor encodes
       # the pairing so the load refuses the broken combination.
-      MINIMUM_BINDING_VERSION = "1.9.420.3"
+      # Raised 1.9.420.3 -> 1.9.456.0 (2026-11-30, owner directive
+      # "raise floors"): the tested pair. The interim window (420.3-455)
+      # carried the untested wave - the adopt_move/diag-code FFI faces,
+      # the dialect-armed XSD, and the competitive-perf engine internals
+      # (#2256-#2260) - that the rides rolled through without adapter
+      # changes; nothing below the tested pair is exercised any more.
+      MINIMUM_BINDING_VERSION = "1.9.456.0"
 
       # Snapshot-backed attribute listing native (moxml#520): the
       # listing face serves reads from the binding's flat packet face —
