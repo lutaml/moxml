@@ -264,6 +264,14 @@ module Moxml
     # The prewrapped entry path: prime a not-yet-primed C-minted
     # wrapper in place (one ivar check), attach the traversal parent,
     # and hand the document's marker verdict down the tree.
+    #
+    # Both attachments are first-touch-only: a children-memo hit
+    # implies the generation has not advanced since the set was
+    # primed, so a row whose parent backlink already matches carries
+    # a current verdict too — re-writing the backlink and re-copying
+    # the stamp per visit was two ivar writes per node per walk
+    # (the warm-walk profile's dominant frames). A generation
+    # advance drops the memo, and the re-primed rows adopt fresh.
     def adopt_prewrapped(node)
       unless node.is_a?(Moxml::Node)
         node = Moxml::Node.wrap(node, @context)
@@ -271,7 +279,7 @@ module Moxml
       unless node.instance_variable_defined?(:@context)
         node.prime_contract(node, @context, Moxml::Node.adapter(@context))
       end
-      if @parent_node
+      if @parent_node && !node.parent_node.equal?(@parent_node)
         node.parent_node = @parent_node
         node.inherit_document_state(@parent_node)
       end

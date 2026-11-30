@@ -129,8 +129,8 @@ compile_set face (1.9.386.0 ✓, the floor now requires it).
 |===
 
 NOTE: moxml's dev Gemfile pins `leptris ~> 1.9.455` (the tested pair; the gemspec itself has zero runtime dependencies). The adapter enforces the floor at load.
-`ox ~> 2.14`, `libxml-ruby >= 5.0`, and the vendored oga fork — the CI
-matrix tests exactly those floors.
+`ox ~> 2.14`, `libxml-ruby >= 6.0`, `nokogiri ~> 1.19`, and the vendored
+oga fork — the CI matrix tests exactly those floors.
 
 ==== Default adapter selection
 
