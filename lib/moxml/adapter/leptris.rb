@@ -52,7 +52,12 @@ module Moxml
       # the dialect-armed XSD, and the competitive-perf engine internals
       # (#2256-#2260) - that the rides rolled through without adapter
       # changes; nothing below the tested pair is exercised any more.
-      MINIMUM_BINDING_VERSION = "1.9.456.0"
+      # Raised 1.9.456.0 -> 1.9.457.0 (2026-12-01, the #2262 train):
+      # the xsi:type substitution fix - unprefixed local names stop
+      # canonizing to builtin spellings and the union arm walks
+      # xsd_type_derives_from per member; the lutaml-xsd ride battery
+      # returns to 39/39 with this train.
+      MINIMUM_BINDING_VERSION = "1.9.457.0"
 
       # Snapshot-backed attribute listing native (moxml#520): the
       # listing face serves reads from the binding's flat packet face —
