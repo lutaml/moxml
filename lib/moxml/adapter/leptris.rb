@@ -57,7 +57,12 @@ module Moxml
       # canonizing to builtin spellings and the union arm walks
       # xsd_type_derives_from per member; the lutaml-xsd ride battery
       # returns to 39/39 with this train.
-      MINIMUM_BINDING_VERSION = "1.9.457.0"
+      # Raised 1.9.457.0 -> 1.9.458.0 (2026-12-01, the #2271 wave):
+      # the #2265 serialbench dispose-graveyard RSS cap, the CTA
+      # union-selector alternatives (#2266), and openContent suffix
+      # through the schema-set face (#2267) - the lutaml-xsd expanded
+      # suite's cta0001/open001 families.
+      MINIMUM_BINDING_VERSION = "1.9.458.0"
 
       # Snapshot-backed attribute listing native (moxml#520): the
       # listing face serves reads from the binding's flat packet face —
