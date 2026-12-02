@@ -25,13 +25,12 @@
 
 require "spec_helper"
 
+W3C_FIXTURE_DIR = File.expand_path("../../fixtures/c14n/w3c_merlin", __dir__)
+W3C_SIGNATURE = File.read(File.join(W3C_FIXTURE_DIR, "signature.xml"))
+W3C_REFERENCE_COUNT = Dir[File.join(W3C_FIXTURE_DIR, "c14n-*.txt")].count - 1
+
 RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
-  fixture_dir = File.expand_path("../../fixtures/c14n/w3c_merlin", __dir__)
-
-  signature = File.read(File.join(fixture_dir, "signature.xml"))
-  reference_count = Dir[File.join(fixture_dir, "c14n-*.txt")].count - 1
-
-  let(:doc) { Moxml.new(:leptris).parse(signature) }
+  let(:doc) { Moxml.new(:leptris).parse(W3C_SIGNATURE) }
 
   let(:references) do
     doc.xpath(
@@ -55,13 +54,12 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
   end
 
   def truthy_result?(result)
-    case result
-    when Moxml::NodeSet then !result.empty?
-    when Numeric then !result.zero?
-    when String then !result.empty?
-    when TrueClass then true
-    when FalseClass, NilClass then false
-    else !result.nil?
+    if result.is_a?(Moxml::NodeSet) || result.is_a?(String)
+      !result.empty?
+    elsif result.is_a?(Numeric)
+      !result.zero?
+    else
+      result == true || !(result.nil? || result == false)
     end
   end
 
@@ -74,20 +72,20 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
   end
 
   it "carries a Reference per expected canonical form" do
-    expect(references.size).to eq(reference_count)
+    expect(references.size).to eq(W3C_REFERENCE_COUNT)
   end
 
-  reference_count.times do |i|
+  W3C_REFERENCE_COUNT.times do |i|
     it "conforms case c14n-#{i} (Reference #{i} XPath subset)" do
       expression = references[i]
-                   .xpath(
-                     "./*[local-name()='Transforms']" \
-                     "/*[local-name()='Transform']/*[local-name()='XPath']",
-                   )
-                   .first
-                   .text.strip
-      expected = File.read(File.join(fixture_dir, "c14n-#{i}.txt"))
-                     .gsub("\r\n", "\n")
+        .xpath(
+          "./*[local-name()='Transforms']" \
+          "/*[local-name()='Transform']/*[local-name()='XPath']",
+        )
+        .first
+        .text.strip
+      expected = File.read(File.join(W3C_FIXTURE_DIR, "c14n-#{i}.txt"))
+        .gsub("\r\n", "\n")
 
       begin
         matched = xmlsig_subset(doc, expression)
@@ -122,12 +120,15 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
     # has no ancestor to collect from).
     subtree = [signed_info]
     walk = lambda do |node|
-      node.children.each { |child| subtree << child; walk.call(child) }
+      node.children.each do |child|
+        subtree << child
+        walk.call(child)
+      end
     end
     walk.call(signed_info)
 
-    expected = File.read(File.join(fixture_dir, "c14n-27.txt"))
-                   .gsub("\r\n", "\n")
+    expected = File.read(File.join(W3C_FIXTURE_DIR, "c14n-27.txt"))
+      .gsub("\r\n", "\n")
 
     expect(
       Moxml::C14n.canonicalize_subset(doc, nil, nodes: subtree),
