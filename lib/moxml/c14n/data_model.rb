@@ -293,7 +293,7 @@ module Moxml
 
               inherited[attr.name] ||= Nodes::AttributeNode.new(
                 name: attr.name, value: attr.value,
-                namespace_uri: attr.namespace_uri, prefix: attr.prefix,
+                namespace_uri: attr.namespace_uri, prefix: attr.prefix
               )
             end
             ancestor = ancestor.parent
