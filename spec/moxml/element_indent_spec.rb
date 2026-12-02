@@ -10,8 +10,11 @@ RSpec.describe "element-level serialization indentation" do
   it "honors a positive indent on engines that support it" do
     %i[nokogiri rexml leptris].each do |name|
       doc = Moxml.new(name).parse("<r><a/></r>")
-      expect(doc.root.to_xml(indent: 2)).to include("\n"),
-                                            "#{name}: indent not honored"
+      # expand_empty: false is the indented-subtree shape consumers
+      # request (metanorma's key_cleanup embeds); the expand_empty
+      # face selects the compact expander and is indent-independent.
+      expect(doc.root.to_xml(indent: 2, expand_empty: false)).to include("\n"),
+                                                                     "#{name}: indent not honored"
     end
   end
 
