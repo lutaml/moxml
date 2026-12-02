@@ -14,7 +14,7 @@ RSpec.describe "element-level serialization indentation" do
       # request (metanorma's key_cleanup embeds); the expand_empty
       # face selects the compact expander and is indent-independent.
       expect(doc.root.to_xml(indent: 2, expand_empty: false)).to include("\n"),
-                                                                     "#{name}: indent not honored"
+                                                                 "#{name}: indent not honored"
     end
   end
 
