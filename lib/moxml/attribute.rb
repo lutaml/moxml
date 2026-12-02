@@ -109,11 +109,20 @@ module Moxml
     end
 
     # The wrapper's parent tracking is authoritative for attributes
-    # (set at materialization by Element#attributes): the generic
-    # adapter read raises on engines whose Attr natives expose no
-    # #parent (leptris), and the tracked value needs no wrap.
+    # (set at materialization by Element#attributes). An engine re-wrap
+    # of the native carries none (the XPath entries take natives), so
+    # the adapter's owner read answers — the generic adapter #parent
+    # would raise on engines whose Attr natives expose none (leptris).
     def parent
-      @parent_node
+      @parent_node || element
+    end
+
+    # An attribute context node evaluates on the reference engine (the
+    # namespace-node precedent): the native engines answer attribute
+    # contexts unevenly — REXML and libxml-ruby yield nothing or raw
+    # strings — while the owner is reachable from the wrapper alone.
+    def xpath(expression, namespaces = {})
+      reference_xpath(expression, namespaces)
     end
 
     def remove

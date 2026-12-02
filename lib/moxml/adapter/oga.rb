@@ -592,9 +592,12 @@ module Moxml
         def xpath(node, expression, namespaces = nil, context: nil)
           # rubocop:enable Lint/UnusedMethodArgument
           # oga's engine has no xmlns: default-namespace idiom
-          # (D-01); the reference engine implements it (model,
-          # Names and namespaces).
-          if expression.include?("xmlns:")
+          # (D-01), and matches unprefixed name tests against
+          # default-namespaced elements (the model's no-namespace
+          # rule); the reference engine implements both.
+          if expression.include?("xmlns:") ||
+              Moxml::XPath.namespace_axis_expression?(expression) ||
+              Moxml::XPath.unprefixed_name_test_expression?(expression)
             return Moxml::XPath.evaluate_natives(
               node, expression, namespaces || {}, adapter: :oga
             )

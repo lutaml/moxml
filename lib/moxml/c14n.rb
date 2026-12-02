@@ -27,6 +27,7 @@ module Moxml
     autoload :Exclusive, "moxml/c14n/exclusive"
     autoload :Inclusive10, "moxml/c14n/inclusive_10"
     autoload :Inclusive11, "moxml/c14n/inclusive_11"
+    autoload :ExclusiveProcessor, "moxml/c14n/exclusive_processor"
 
     XMLNS_URI = "http://www.w3.org/2000/xmlns/"
     XML_URI = "http://www.w3.org/XML/1998/namespace"
@@ -102,9 +103,16 @@ module Moxml
     # cannot express (e.g. ancestor-or-self axes from the document
     # node select nothing). Callers implementing that contract drive
     # the per-node evaluation themselves and hand over the matched
-    # list.
+    # list; it is then the literal node-set (namespace and attribute
+    # membership included).
+    #
+    # +algorithm:+ / +inclusive_namespaces:+ select the processor —
+    # :inclusive10 (default), :inclusive11, or :exclusive10 with the
+    # InclusiveNamespaces PrefixList (#default names the default
+    # namespace).
     def self.canonicalize_subset(node_or_xml, xpath, with_comments: false,
-                                 nodes: nil)
+                                 nodes: nil, algorithm: :inclusive10,
+                                 inclusive_namespaces: [])
       source = node_or_xml.is_a?(String) ? ::Moxml.parse(node_or_xml) : node_or_xml
       root = DataModel.from_node(source)
       adapter = source.context.config.adapter
@@ -117,13 +125,23 @@ module Moxml
         wrapper.equal?(source) ||
           (wrapper.respond_to?(:native) && wrapper.native.equal?(source.native))
       end
+      exclusive = algorithm == :exclusive10
       if subtree_root
         DataModel.mark_all(root, true)
       else
         paths = matched.filter_map { |wrapper| DataModel.path_key_for(wrapper, source, adapter) }
-        DataModel.mark_subset_paths(root, paths)
+        # The explicit-nodes face is the literal per-node node-set:
+        # membership rides the matched list (strict), the way the
+        # XMLDsig per-node contract builds it.
+        DataModel.mark_subset_paths(root, paths, strict: !nodes.nil?,
+                                                 carry_inheritable: !exclusive)
       end
-      Processor.new(with_comments: with_comments).process(root)
+      if exclusive
+        ExclusiveProcessor.new(with_comments: with_comments,
+                               inclusive_namespaces: inclusive_namespaces).process(root)
+      else
+        Processor.new(with_comments: with_comments).process(root)
+      end
     end
 
     def self.canonicalize_inclusive11(node_or_xml, with_comments: false)

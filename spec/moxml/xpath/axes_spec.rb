@@ -83,6 +83,50 @@ RSpec.describe "XPath Axes" do
       end
     end
 
+    describe "namespace axis" do
+      let(:ns_doc) do
+        context.parse('<p:root xmlns:p="urn:p"><p:a xmlns="urn:d" xmlns:q="urn:q" id="x"/></p:root>')
+      end
+
+      def evaluate(expression, node = ns_doc)
+        ast = Moxml::XPath::Parser.parse(expression)
+        Moxml::XPath::Compiler.compile_with_cache(ast).call(node)
+      end
+
+      it "selects the element's in-scope namespace nodes, one per prefix" do
+        namespaces = evaluate("/p:root/p:a/namespace::*").to_a
+        expect(namespaces.map { |ns| [ns.prefix.to_s, ns.uri] }.sort)
+          .to eq([["", "urn:d"], ["p", "urn:p"], ["q", "urn:q"]])
+      end
+
+      it "matches a name test against the node's prefix" do
+        expect(evaluate("/p:root/p:a/namespace::q").to_a.map(&:uri)).to eq(["urn:q"])
+        expect(evaluate("/p:root/p:a/namespace::p").to_a.map(&:uri)).to eq(["urn:p"])
+      end
+
+      it "gives each namespace node its owner element as parent" do
+        expect(evaluate("/p:root/p:a/namespace::q").to_a.first.parent.name).to eq("a")
+      end
+
+      it "answers name() with the prefix and namespace-uri() with the empty string" do
+        ns = evaluate("/p:root/p:a/namespace::q").to_a.first
+        expect(ns.xpath("name()")).to eq("q")
+        expect(ns.xpath("namespace-uri()")).to eq("")
+        expect(ns.xpath("string(self::node())")).to eq("urn:q")
+      end
+
+      it "counts the context node once in a union with its owner's axis" do
+        ns = evaluate("/p:root/p:a/namespace::q").to_a.first
+        expect(ns.xpath("count(parent::node()/namespace::* | self::node())")).to eq(3.0)
+        expect(ns.xpath("count(ancestor-or-self::node())")).to eq(4.0)
+      end
+
+      it "sorts namespace nodes ahead of the element's attributes" do
+        ordered = evaluate("/p:root/p:a/namespace::q | /p:root/p:a/@id")
+        expect(ordered.to_a.map(&:node_type)).to eq(%i[namespace attribute])
+      end
+    end
+
     describe "parent axis" do
       it "selects parent of children" do
         ast = Moxml::XPath::Parser.parse("/root/parent/child/parent::parent")

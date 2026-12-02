@@ -651,7 +651,8 @@ module Moxml
         # priming triple; engines without a bulk mint ignore it
         def xpath(node, expression, namespaces = nil, context: nil)
           # rubocop:enable Lint/UnusedMethodArgument
-          if empty_default_namespace_binding?(namespaces)
+          if empty_default_namespace_binding?(namespaces) ||
+              Moxml::XPath.namespace_axis_expression?(expression)
             return Moxml::XPath.evaluate_natives(node, expression,
                                                  namespaces,
                                                  adapter: :nokogiri)

@@ -54,5 +54,42 @@ module Moxml
         result
       end
     end
+
+    # Does the expression take a namespace-axis step anywhere? Native
+    # engines answer those with namespace objects that carry no owner
+    # element; the reference engine mints per-element nodes with the
+    # owner attached, so adapters route these expressions to it.
+    def namespace_axis_expression?(expression)
+      contains_namespace_axis?(Parser.parse_with_cache(expression))
+    rescue SyntaxError
+      false
+    end
+
+    def contains_namespace_axis?(ast)
+      return true if ast.type == :axis && ast.children.first == "namespace"
+
+      ast.children.any? do |child|
+        child.is_a?(AST::Node) && contains_namespace_axis?(child)
+      end
+    end
+
+    # Does the expression carry an unprefixed name test? The model's
+    # rule (§Names and namespaces) is that such a test matches
+    # no-namespace nodes only; engines that match them against
+    # default-namespaced nodes too (REXML, oga) route these
+    # expressions to the reference engine.
+    def unprefixed_name_test_expression?(expression)
+      contains_unprefixed_name_test?(Parser.parse_with_cache(expression))
+    rescue SyntaxError
+      false
+    end
+
+    def contains_unprefixed_name_test?(ast)
+      return true if ast.type == :test && ast.value[:namespace].nil?
+
+      ast.children.any? do |child|
+        child.is_a?(AST::Node) && contains_unprefixed_name_test?(child)
+      end
+    end
   end
 end

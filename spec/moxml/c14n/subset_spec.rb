@@ -44,6 +44,36 @@ COMMENTS_EXCLUDED_CASE = [
 
 COMMENTS_PADDING_LOSS = %i[ox headed_ox].freeze
 
+# The nodes: face is the literal XMLDsig node-set (per-node
+# evaluation, XmlsigSubset): membership — namespace and attribute
+# nodes included — comes from the list, never implied by an
+# element's match. The exc-c14n §2.2 example pins both processors
+# on the same node-set: elem2 enveloped two different ways. (The
+# selection spells its name test prefix-free so every lane — native
+# engines included — resolves it without bindings.)
+ELEM2_SUBSET_XPATH = "ancestor-or-self::*[local-name()='elem2']"
+ELEM2_ENVELOPE_ONE = '<n0:local xmlns:n0="foo:bar" xmlns:n3="ftp://example.org">' \
+                     '<n1:elem2 xmlns:n1="http://example.net" xml:lang="en">' \
+                     '<n3:stuff xmlns:n3="ftp://example.org"/></n1:elem2></n0:local>'
+ELEM2_ENVELOPE_TWO = '<n2:pdu xmlns:n1="http://example.com" ' \
+                     'xmlns:n2="http://foo.example" xml:lang="fr" xml:space="retain">' \
+                     '<n1:elem2 xmlns:n1="http://example.net" xml:lang="en">' \
+                     '<n3:stuff xmlns:n3="ftp://example.org"/></n1:elem2></n2:pdu>'
+ELEM2_EXCLUSIVE = '<n1:elem2 xmlns:n1="http://example.net" xml:lang="en">' \
+                  '<n3:stuff xmlns:n3="ftp://example.org"></n3:stuff></n1:elem2>'
+# [envelope, inclusive REC form] pairs (the exc-c14n §2.2 outputs).
+ELEM2_INCLUSIVE = [
+  [ELEM2_ENVELOPE_ONE,
+   '<n1:elem2 xmlns:n0="foo:bar" xmlns:n1="http://example.net" ' \
+   'xmlns:n3="ftp://example.org" xml:lang="en">' \
+   "<n3:stuff></n3:stuff></n1:elem2>"],
+  [ELEM2_ENVELOPE_TWO,
+   '<n1:elem2 xmlns:n1="http://example.net" ' \
+   'xmlns:n2="http://foo.example" xml:lang="en" ' \
+   'xml:space="retain">' \
+   '<n3:stuff xmlns:n3="ftp://example.org"></n3:stuff></n1:elem2>'],
+].freeze
+
 RSpec.describe "Moxml::C14n subset canonicalization" do
   # Node-set semantics follow the enveloped-signature interop
   # (libxml2/xmlsec): a matched element renders with its namespaces,
@@ -113,6 +143,68 @@ RSpec.describe "Moxml::C14n subset canonicalization" do
       doc = ctx.parse(%(<a><b><c>t</c></b></a>))
       b = doc.root.xpath("//b").to_a[0]
       expect(Moxml::C14n.canonicalize_subset(b, ".//c")).to eq("<c>t</c>")
+    end
+  end
+
+  describe "the explicit node-set (nodes:) face" do
+    Moxml::Adapter::AVAILABLE_ADAPTERS.each do |adapter_name|
+      context "with the #{adapter_name} adapter" do
+        let(:ctx) { Moxml.new(adapter_name) }
+
+        def subset(doc)
+          Moxml::C14n.canonicalize_subset(
+            doc, nil, nodes: XmlsigSubset.select(doc.root, ELEM2_SUBSET_XPATH)
+          )
+        end
+
+        it "renders namespace nodes only when they are in the node-set" do
+          doc = ctx.parse('<a xmlns="urn:a" xmlns:p="urn:p"><p:b/></a>')
+          nodes = XmlsigSubset.select(doc.root, "self::*[local-name()='b']")
+          expect(Moxml::C14n.canonicalize_subset(doc, nil, nodes: nodes))
+            .to eq("<p:b></p:b>")
+        end
+
+        it "carries xml:* onto elements whose parent is omitted, from any ancestor" do
+          doc = ctx.parse('<r xml:lang="en"><a><b xml:lang="fr"><c/></b><d/></a></r>')
+          nodes = XmlsigSubset.select(doc.root, "ancestor-or-self::a and not(self::b)")
+          expect(Moxml::C14n.canonicalize_subset(doc, nil, nodes: nodes))
+            .to eq('<a xml:lang="en"><c xml:lang="fr"></c><d></d></a>')
+        end
+
+        it "renders namespace nodes of omitted owners standalone" do
+          doc = ctx.parse('<r xmlns="urn:r"><a xmlns:p="urn:p"><p:b/></a></r>')
+          nodes = XmlsigSubset.select(
+            doc.root,
+            "self::*[local-name()='b'] or (string(self::node()) = 'urn:p')",
+          )
+          expect(Moxml::C14n.canonicalize_subset(doc, nil, nodes: nodes))
+            .to eq(' xmlns:p="urn:p"<p:b xmlns:p="urn:p"></p:b>')
+        end
+
+        ELEM2_INCLUSIVE.each do |envelope, expected|
+          it "matches the inclusive REC form for elem2 in #{envelope[1, 8]}" do
+            expect(subset(ctx.parse(envelope))).to eq(expected)
+          end
+        end
+
+        [ELEM2_ENVELOPE_ONE, ELEM2_ENVELOPE_TWO].each do |envelope|
+          it "yields one exclusive form regardless of enveloping (#{envelope[1, 8]})" do
+            doc = ctx.parse(envelope)
+            expect(Moxml::C14n.canonicalize_subset(
+                     doc, nil, algorithm: :exclusive10,
+                               nodes: XmlsigSubset.select(doc.root, ELEM2_SUBSET_XPATH)
+                   )).to eq(ELEM2_EXCLUSIVE)
+          end
+        end
+
+        it "treats #default in the PrefixList per the inclusive rules" do
+          doc = ctx.parse('<n1:elem2 xmlns="urn:d" xmlns:n1="http://example.net"/>')
+          expect(Moxml::C14n.canonicalize_subset(
+                   doc, nil, algorithm: :exclusive10, inclusive_namespaces: ["#default"],
+                             nodes: XmlsigSubset.select(doc.root, ELEM2_SUBSET_XPATH)
+                 )).to eq('<n1:elem2 xmlns="urn:d" xmlns:n1="http://example.net"></n1:elem2>')
+        end
+      end
     end
   end
 end

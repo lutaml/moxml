@@ -423,6 +423,24 @@ module Moxml
       result.is_a?(Array) || result.is_a?(LazyNodeSet) ? NodeSet.new(result, context) : result
     end
 
+    # Evaluate on the reference engine with THIS wrapper as the
+    # context node — the lane for context kinds whose natives are
+    # incomplete (an attribute's or namespace node's owner lives on
+    # the wrapper, and the adapter entries take natives, so they
+    # would evaluate an owner-less shell). The engine's answer keeps
+    # the NodeSet contract of #xpath.
+    def reference_xpath(expression, namespaces = {})
+      result = Moxml::XPath.evaluate(self, expression, namespaces || {})
+      case result
+      when Array
+        result.each_with_object(NodeSet.new([], context)) { |node, set| set << node }
+      when Node
+        NodeSet.new([], context) << result
+      else
+        result
+      end
+    end
+
     # Flattened post-order records for this subtree without
     # allocating wrappers — see Moxml::Materializer (issue #132).
     # Returns an Enumerator when no block is given.
@@ -558,7 +576,7 @@ module Moxml
       return nil unless element?
 
       ns = adapter.namespace(@native)
-      ns && Wrappers::Namespace.new(ns, context)
+      ns && owned_namespace(ns)
     end
 
     # Returns all namespace definitions on this node
@@ -566,9 +584,7 @@ module Moxml
     def namespaces
       return [] unless element?
 
-      adapter.namespace_definitions(@native).map do |ns|
-        Wrappers::Namespace.new(ns, context)
-      end
+      adapter.namespace_definitions(@native).map { |ns| owned_namespace(ns) }
     end
 
     # Recursively yield all descendant nodes
@@ -807,6 +823,16 @@ module Moxml
     # relationships. Public to allow cross-class usage within Moxml internals.
     attr_accessor :parent_node
 
+    # A namespace wrapper owned by this node. The XPath data model
+    # gives each element its own namespace nodes while adapters share
+    # one native per declaration, so the owner cannot live on the
+    # native — it rides the wrapper-side parent link.
+    def owned_namespace(ns_native)
+      Wrappers::Namespace.new(ns_native, context).tap do |wrapper|
+        wrapper.parent_node = self
+      end
+    end
+
     def adapter
       # A context's adapter object is fixed for its lifetime; the
       # chain deref ran on every node access.
@@ -916,6 +942,7 @@ module Moxml
         doctype: Wrappers::Doctype,
         attribute: Wrappers::Attribute,
         entity_reference: Wrappers::EntityReference,
+        namespace: Wrappers::Namespace,
       }.freeze
     end
 
@@ -937,6 +964,7 @@ module Moxml
         doctype: Doctype,
         attribute: Attribute,
         entity_reference: EntityReference,
+        namespace: Namespace,
       }.freeze
     end
 

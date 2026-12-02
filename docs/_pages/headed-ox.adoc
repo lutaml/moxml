@@ -315,32 +315,26 @@ doc.xpath("//book/attribute::id")
 doc.xpath("//book/@id")  # Abbreviated
 ----
 
-==== Missing axes (7 of 13)
+==== Missing axes (2 of 13)
 
 These axes are rarely used (< 20% of queries):
 
-* `ancestor::` - Not implemented
-* `ancestor-or-self::` - Not implemented
-* `following-sibling::` - Not implemented
-* `preceding-sibling::` - Not implemented
 * `following::` - Not implemented
 * `preceding::` - Not implemented
-* `namespace::` - Not implemented
 
-**Workaround:** Use parent navigation and Ruby enumerable methods:
+The ancestor, sibling, descendant and namespace axes are implemented
+(`namespace::` is served by the reference engine on every adapter;
+its nodes carry their owner element as `#parent`).
+
+**Workaround:** Use document order and Ruby enumerable methods:
 
 [source,ruby]
 ----
-# Instead of: //title/ancestor::book
-# Use:
-title = doc.at_xpath("//title")
-book = title.parent while book && book.name != "book"
-
-# Instead of: //item/following-sibling::item
+# Instead of: //item/following::item
 # Use:
 items = doc.xpath("//item")
 item_index = items.index { |i| i["id"] == "current" }
-following = items[item_index + 1..-1] if item_index
+following = items[(item_index + 1)..] if item_index
 ----
 
 === Predicate evaluation

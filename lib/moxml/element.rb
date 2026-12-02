@@ -316,7 +316,7 @@ module Moxml
       @namespace_gen = generation
       @namespace ||= begin
         ns = adapter.namespace(@native)
-        ns && Wrappers::Namespace.new(ns, context)
+        ns && owned_namespace(ns)
       end
     end
 
@@ -364,7 +364,7 @@ module Moxml
       return @namespace_definitions unless @namespace_definitions.nil?
 
       @namespace_definitions = adapter.namespace_definitions(@native).map do |ns|
-        Wrappers::Namespace.new(ns, context)
+        owned_namespace(ns)
       end
     end
 
@@ -373,7 +373,7 @@ module Moxml
     # scope. The shape materialize records carry (issue #138).
     def declared_namespaces
       adapter.namespace_definitions(@native).map do |ns|
-        wrapper = Wrappers::Namespace.new(ns, context)
+        wrapper = owned_namespace(ns)
         [wrapper.prefix, wrapper.uri]
       end
     end
@@ -384,7 +384,7 @@ module Moxml
       generation = context.namespace_scope_generation
       if @in_scope_namespaces.nil? || @in_scope_generation != generation
         @in_scope_namespaces = adapter.in_scope_namespaces(@native).map do |ns|
-          Wrappers::Namespace.new(ns, context)
+          owned_namespace(ns)
         end
         @in_scope_generation = generation
       end
