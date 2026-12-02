@@ -64,6 +64,17 @@ module Moxml
       # suite's cta0001/open001 families.
       MINIMUM_BINDING_VERSION = "1.9.458.0"
 
+      class << self
+        # The element unit serializer takes indent (the binding's
+        # to_xml kwargs face), so element-level to_xml(indent:) is
+        # honored - the facade's capability gate (D-09) passes and
+        # consumers serializing subtrees with pretty indentation
+        # (e.g. metanorma's key_cleanup embeds) run on leptris.
+        def element_indent_supported?
+          true
+        end
+      end
+
       # Snapshot-backed attribute listing native (moxml#520): the
       # listing face serves reads from the binding's flat packet face —
       # no Attr mint, no FFI::Pointer, no per-attribute C crossing on

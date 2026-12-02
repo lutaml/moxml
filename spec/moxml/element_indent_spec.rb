@@ -8,7 +8,7 @@ require "spec_helper"
 # path stay common — consumers use them for canonical shapes.
 RSpec.describe "element-level serialization indentation" do
   it "honors a positive indent on engines that support it" do
-    %i[nokogiri rexml].each do |name|
+    %i[nokogiri rexml leptris].each do |name|
       doc = Moxml.new(name).parse("<r><a/></r>")
       expect(doc.root.to_xml(indent: 2)).to include("\n"),
                                             "#{name}: indent not honored"
@@ -16,7 +16,7 @@ RSpec.describe "element-level serialization indentation" do
   end
 
   it "raises the named AdapterError on engines that ignore the knob" do
-    %i[oga ox headed_ox libxml leptris].each do |name|
+    %i[oga ox headed_ox libxml].each do |name|
       doc = Moxml.new(name).parse("<r><a/></r>")
       expect { doc.root.to_xml(indent: 2) }
         .to raise_error(Moxml::AdapterError, /indentation/),
