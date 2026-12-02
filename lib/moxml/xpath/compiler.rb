@@ -554,6 +554,45 @@ module Moxml
         end
       end
 
+      # AXIS: namespace - the element's namespace nodes (the in-scope
+      # set, one node per prefix, per the XPath data model). The
+      # merlin C14N vectors drive the XMLDsig XPath transform through
+      # parent::node()/namespace::* predicates.
+      def on_axis_namespace(ast, input)
+        ns = unique_literal(:namespace)
+        elem_class = const_ref("Moxml", "Element")
+
+        input.is_a?(elem_class).if_true do
+          input.namespaces.each.add_block(ns) do
+            condition = namespace_test_condition(ast, ns)
+            if block_given?
+              condition.if_true { yield ns }
+            else
+              condition.if_true { ns }
+            end
+          end
+        end
+      end
+
+      # Node tests on the namespace axis. A name test matches by the
+      # node's local name — its prefix (the default namespace node's
+      # local name is empty); the test's prefix part is not a
+      # namespace resolution (XPath 1.0 §2.3: a namespace node's
+      # expanded name has a null namespace URI). Wildcards match
+      # every namespace node; node-type tests keep the generic path
+      # (node() matches, text()/comment() never do).
+      def namespace_test_condition(ast, node)
+        if ast.type == :test
+          name = string(ast.value[:name].to_s)
+          prefix = node.prefix.to_s
+          prefix.eq(name).or(prefix.casecmp(name).eq(literal(0)))
+        elsif ast.type == :node_type
+          process(ast, node)
+        else
+          self_true
+        end
+      end
+
       # Attribute node-test condition built on AttributeResolver. The
       # XPath context's prefix mapping (when provided) wins over the
       # document's own declarations and is resolved at compile time.
@@ -670,6 +709,15 @@ module Moxml
             # No namespace or no mapping - compare full name
             condition = input.name.eq(name_str)
               .or(input.name.casecmp(name_str).eq(zero))
+            # An unprefixed name test matches no-namespace nodes only
+            # (XPath 1.0; model §Names and namespaces) — the native
+            # engines already answer this way, so the reference engine
+            # must not match a default-namespaced node by bare name.
+            if ns.nil?
+              no_namespace = input.namespace.nil?
+                .or(input.namespace.uri.eq(string("")))
+              condition = condition.and(no_namespace)
+            end
           end
         end
 
@@ -949,7 +997,10 @@ module Moxml
         ast.children.each do |child|
           code = code.followed_by(process(child, input) { |node| union << node })
         end
-        code.followed_by(union)
+        # A union is a node-SET: each node once, even when branches
+        # reach it twice (count(self::node() | parent::*/namespace::*)
+        # counts the context namespace node once).
+        code.followed_by(union.uniq_by_native)
       end
 
       # Variable: $variable
@@ -1478,17 +1529,30 @@ module Moxml
           end
       end
 
-      # 3. count() - Count nodes
+      # 3. count() - Count nodes. A node-set counts each node once:
+      # the set form is deduplicated by native identity before the
+      # size read (count(self::node() | parent::*/namespace::*) —
+      # the context node joins a set that already holds it).
       def on_call_count(input, arg, &block)
         count = unique_literal(:count)
+        count_set = unique_literal(:count_set)
 
         unless return_nodeset?(arg)
           raise TypeError, "count() can only operate on NodeSet instances"
         end
 
-        count.assign(literal(0.0))
+        count_set.assign(Ruby::Node.new(:send,
+                                        [const_ref("Moxml", "NodeSet"), "new",
+                                         Ruby::Node.new(:array, []),
+                                         context_literal]))
           .followed_by do
-            process(arg, input) { count.assign(count + literal(1)) }
+            process(arg, input) { |node| count_set << node }
+          end
+          .followed_by do
+            count_set.assign(count_set.uniq_by_native)
+          end
+          .followed_by do
+            count.assign(count_set.size.to_f)
           end
           .followed_by do
             block ? count.zero?.if_false(&block) : count
@@ -1634,19 +1698,21 @@ module Moxml
                 arg_var.namespace
                   .if_true { block_given? ? yield : arg_var.namespace.uri }
                   .else { default }
-              end
+              end.else { default }
             end
             .else { default }
         end
       end
 
       # The XPath 1.0 §4.1 node-kind spelling for the non
-      # element/attribute node kinds.
+      # element/attribute node kinds. A namespace node's name is its
+      # prefix (empty for the default namespace node).
       def node_kind_name(input)
         text_class = const_ref("Moxml", "Text")
         cdata_class = const_ref("Moxml", "Cdata")
         comment_class = const_ref("Moxml", "Comment")
         pi_class = const_ref("Moxml", "ProcessingInstruction")
+        ns_class = const_ref("Moxml", "Namespace")
 
         input.is_a?(text_class).or(input.is_a?(cdata_class)).if_true do
           string("text")
@@ -1656,7 +1722,11 @@ module Moxml
           end.else do
             input.is_a?(pi_class).if_true do
               input.target
-            end.else { string("") }
+            end.else do
+              input.is_a?(ns_class).if_true do
+                input.prefix.to_s
+              end.else { string("") }
+            end
           end
         end
       end

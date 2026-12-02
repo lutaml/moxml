@@ -71,6 +71,20 @@ module Moxml
           return nil unless idx
 
           owner_path + [:attribute, idx]
+        when ::Moxml::Namespace
+          # Namespace nodes mint per element axis with their owner on
+          # the wrapper-side parent link (natives carry none).
+          owner = wrapper.parent
+          return nil unless owner.is_a?(::Moxml::Element)
+
+          owner_path = node_path(owner, source)
+          return nil unless owner_path
+
+          prefix = wrapper.prefix.to_s
+          idx = owner.namespaces.index { |n| n.prefix.to_s == prefix }
+          return nil unless idx
+
+          owner_path + [:namespace, idx]
         when *BUILDABLE_TYPES
           node_path(wrapper, source)
         end
@@ -236,6 +250,14 @@ module Moxml
 
       def self.mark_all(node, value)
         node.in_node_set = value
+        # The namespace and attribute axes hang off elements outside
+        # the children walk — construction defaults them in-set, so a
+        # subset reset must clear them too or stale flags render
+        # (namespace nodes default true).
+        if node.is_a?(Nodes::ElementNode)
+          node.namespace_nodes.each { |ns| ns.in_node_set = value }
+          node.attribute_nodes.each { |attr| attr.in_node_set = value }
+        end
         node.children.each { |child| mark_all(child, value) }
       end
 
@@ -252,13 +274,21 @@ module Moxml
       # though its ancestors are matched. Comments and PIs render
       # only when the expression itself selects them (spec §3: the
       # node-set is literal).
-      def self.mark_subset_paths(root_node, paths)
+      #
+      # strict mode (the nodes: face — the XMLDsig per-node transform
+      # contract) marks ONLY the matched nodes: the caller's list is
+      # the literal node-set, namespace and attribute membership
+      # included, so the merlin vectors' selective namespace sets
+      # survive (C14N 1.0 §2.3 renders namespace nodes only when in
+      # the node-set).
+      def self.mark_subset_paths(root_node, paths, strict: false,
+                                 carry_inheritable: true)
         mark_all(root_node, false)
         paths.each do |path|
           node = lookup_path(root_node, path)
           next unless node
 
-          if node.is_a?(Nodes::ElementNode)
+          if !strict && node.is_a?(Nodes::ElementNode)
             node.in_node_set = true
             node.namespace_nodes.each { |ns| ns.in_node_set = true }
             node.attribute_nodes.each { |attr| attr.in_node_set = true }
@@ -269,32 +299,37 @@ module Moxml
             node.in_node_set = true
           end
         end
-        carry_xml_attributes_over_excluded_ancestors(root_node)
+        # Exclusive C14N has no inheritable-attribute subset rule:
+        # xml:* never crosses an omitted ancestor.
+        carry_xml_attributes_over_excluded_ancestors(root_node) if carry_inheritable
       end
 
-      # The xml:* inheritable attributes (xml:lang, xml:space) declared
-      # on ancestors OUTSIDE the node-set carry forward onto subset
-      # elements unless the element (or a nearer included ancestor)
-      # declares its own — the merlin c14n-27 SignedInfo vector pins
-      # the apex carry of xml:lang from the excluded document root.
+      # The xml:* inheritable attributes (xml:lang, xml:space) carry
+      # onto a subset element whose PARENT is outside the node-set
+      # (C14N 1.0 §2.4): every ancestor is examined for the nearest
+      # occurrence of each, whether or not that ancestor is in the
+      # set, and the element's own declaration wins. The merlin
+      # c14n-3 vector pins both halves — the apex and every element
+      # under an omitted parent carry xml:lang from the document
+      # root, while a child of an in-set element does not.
       # xml:base is excluded: its fixup is the XmlBaseHandler's job.
       def self.carry_xml_attributes_over_excluded_ancestors(root_node)
         marked_elements(root_node).each do |element|
+          parent = element.parent
+          next if parent.is_a?(Nodes::ElementNode) && parent.in_node_set?
+
           inherited = {}
-          ancestor = element.parent
+          ancestor = parent
           while ancestor
-            if ancestor.is_a?(Nodes::ElementNode) && ancestor.in_node_set?
-              break
-            end
+            if ancestor.is_a?(Nodes::ElementNode)
+              ancestor.attribute_nodes.each do |attr|
+                next unless attr.simple_inheritable?
 
-            ancestor_attrs = ancestor.respond_to?(:attribute_nodes) ? ancestor.attribute_nodes : []
-            ancestor_attrs.each do |attr|
-              next unless attr.simple_inheritable?
-
-              inherited[attr.name] ||= Nodes::AttributeNode.new(
-                name: attr.name, value: attr.value,
-                namespace_uri: attr.namespace_uri, prefix: attr.prefix
-              )
+                inherited[attr.name] ||= Nodes::AttributeNode.new(
+                  name: attr.name, value: attr.value,
+                  namespace_uri: attr.namespace_uri, prefix: attr.prefix
+                )
+              end
             end
             ancestor = ancestor.parent
           end
@@ -325,9 +360,10 @@ module Moxml
           i += 1
         end
         return cur if i >= path.length
-        return nil unless path[i] == :attribute
+        return cur.attribute_nodes[path[i + 1]] if path[i] == :attribute
+        return cur.namespace_nodes[path[i + 1]] if path[i] == :namespace
 
-        cur.attribute_nodes[path[i + 1]]
+        nil
       end
 
       public_class_method :mark_all

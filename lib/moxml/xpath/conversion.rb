@@ -51,6 +51,10 @@ module Moxml
           value = first_node_text(value)
         end
 
+        # The string-value of a namespace node is its URI (the check
+        # precedes the Node branch: Namespace includes Node).
+        return value.uri.to_s if value.is_a?(Moxml::Namespace)
+
         if value.is_a?(Moxml::Node)
           value = value.text
         end
@@ -66,6 +70,8 @@ module Moxml
         if value.is_a?(Moxml::NodeSet)
           value = first_node_text(value)
         end
+
+        value = value.uri.to_s if value.is_a?(Moxml::Namespace)
 
         if value.is_a?(Moxml::Node)
           value = value.text
@@ -118,6 +124,8 @@ module Moxml
       # @return [String]
       def self.first_node_text(set)
         first = set[0]
+        return first.uri.to_s if first.is_a?(Moxml::Namespace)
+
         first.is_a?(Moxml::Node) ? first.text : ""
       end
     end

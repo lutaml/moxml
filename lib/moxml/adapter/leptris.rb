@@ -2539,6 +2539,8 @@ module Moxml
           # complete on the snapshot itself.
           return :attribute if node.is_a?(SnapshotAttribute)
 
+          return :namespace if node.is_a?(::Leptris::XML::Namespace)
+
           # Address tokens carry the parent-reported WS kind.
           if node.is_a?(AddressNode)
             mapped = VISIT_NODE_TYPES[node.kind]
@@ -4607,6 +4609,14 @@ module Moxml
           end
         end
 
+        # The binding's namespace natives carry no owner element, so
+        # namespace-axis steps keep the Ruby engine: its nodes mint
+        # per element axis with the owner on the wrapper and answer
+        # the parent axis the C engine cannot.
+        def contains_namespace_axis?(ast)
+          XPath.contains_namespace_axis?(ast)
+        end
+
         # Document-context queries without variable references,
         # attribute-node results, or the nokogiri-compat xmlns:
         # reserved prefix convention.
@@ -4615,6 +4625,7 @@ module Moxml
             ast = XPath::Parser.parse_with_cache(expression)
             next false if ast_contains_type?(ast, :variable)
             next false if uses_xmlns_prefix?(ast)
+            next false if contains_namespace_axis?(ast)
             next false if !PREFIXED_ATTR_PREDICATES_NATIVE && prefixed_attribute_test?(ast)
 
             # Attribute-node results are native since 1.9.105

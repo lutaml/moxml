@@ -39,4 +39,11 @@ RSpec.describe "XPath union compilation" do
     r = doc_ox.root
     expect(r.xpath("./a|./b|./c").map(&:text)).to eq(%w[1 2 3])
   end
+
+  it "counts a node once when two branches reach it" do
+    plain = ctx.parse("<r><a>1</a><b>2</b></r>").root
+    expect(plain.xpath("count(. | self::node())")).to eq(1.0)
+    expect(plain.xpath("count(./a | ./a)")).to eq(1.0)
+    expect(plain.xpath("count(.//*[self::a or self::b])")).to eq(2.0)
+  end
 end

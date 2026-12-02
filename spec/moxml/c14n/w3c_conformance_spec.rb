@@ -9,16 +9,21 @@
 # XPath node-set subset over the same document — plus the SignedInfo
 # canonical form:
 #
-#   c14n-0.txt .. c14n-26.txt  Reference[i]'s node-set, inclusive-1.0
-#                              canonicalized
+#   c14n-0.txt .. c14n-26.txt  Reference[i]'s node-set, canonicalized
+#                              under inclusive 1.0 (0-8), exclusive 1.0
+#                              (9-17), exclusive 1.0 with the
+#                              InclusiveNamespaces PrefixList #default
+#                              (18-26)
 #   c14n-27.txt                the SignedInfo element, inclusive-1.0
 #
 # The References implement the XMLDsig XPath transform contract: the
 # expression is evaluated with EACH node of the input document as its
-# own context node, and a node joins the output subset when its
+# own context node — namespace nodes included, each with its owner
+# element as parent — and a node joins the output subset when its
 # evaluation is truthy (a non-empty node-set, true, a non-zero
 # number, or a non-empty string). The driver performs that per-node
-# evaluation and hands the matched list to the subset canonicalizer.
+# evaluation and hands the matched list to the subset canonicalizer,
+# which treats it as the literal node-set.
 #
 # License: the xmlsec distribution (MIT-style); the underlying cases
 # are the W3C C14N REC appendix examples.
@@ -39,42 +44,18 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
     )
   end
 
-  # Every node the XMLDsig input node-set carries: elements, texts,
-  # comments, PIs, and attributes (an attribute is evaluated with
-  # itself as context, like any other node).
-  def all_nodes(document)
-    nodes = []
-    walk = lambda do |node|
-      nodes << node
-      node.attributes.to_a.each { |attr| nodes << attr }
-      node.children.each(&walk)
-    end
-    document.root && walk.call(document.root)
-    nodes
-  end
-
-  def truthy_result?(result)
-    if result.is_a?(Moxml::NodeSet) || result.is_a?(String)
-      !result.empty?
-    elsif result.is_a?(Numeric)
-      !result.zero?
-    else
-      result == true || !(result.nil? || result == false)
-    end
-  end
-
-  # The XMLDsig XPath-transform face: per-node evaluation, the union
-  # of the context nodes with truthy results.
-  def xmlsig_subset(document, expression)
-    all_nodes(document).select do |node|
-      truthy_result?(node.xpath(expression))
-    end
-  end
+  # The per-node driver (XmlsigSubset): every node of the input
+  # document is a context node, namespace nodes included with their
+  # owner element as parent.
 
   it "carries a Reference per expected canonical form" do
     expect(references.size).to eq(W3C_REFERENCE_COUNT)
   end
 
+  # The suite repeats its nine expressions under three algorithms
+  # (README-source.txt): References 0-8 inclusive C14N 1.0, 9-17
+  # exclusive C14N 1.0, 18-26 exclusive with the InclusiveNamespaces
+  # PrefixList #default.
   W3C_REFERENCE_COUNT.times do |i|
     it "conforms case c14n-#{i} (Reference #{i} XPath subset)" do
       expression = references[i]
@@ -86,23 +67,19 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
         .text.strip
       expected = File.read(File.join(W3C_FIXTURE_DIR, "c14n-#{i}.txt"))
         .gsub("\r\n", "\n")
+      algorithm, prefix_list =
+        if i < 9 then [:inclusive10, []]
+        elsif i < 18 then [:exclusive10, []]
+        else [:exclusive10, ["#default"]]
+        end
 
-      begin
-        matched = xmlsig_subset(doc, expression)
-        actual = Moxml::C14n.canonicalize_subset(doc, nil, nodes: matched)
-      rescue Moxml::XPath::Error
-        # The namespace:: axis is not implemented yet — six of these
-        # vectors select namespace nodes (the heart of the subset-
-        # namespace rule). Engine campaign prerequisite.
-        pending "the namespace:: axis (engine campaign)"
-      end
+      matched = XmlsigSubset.select(doc.root, expression)
+      actual = Moxml::C14n.canonicalize_subset(
+        doc, nil, nodes: matched, algorithm: algorithm,
+                  inclusive_namespaces: prefix_list
+      )
       unless actual == expected
-        # The subset-namespace propagation campaign: the processor
-        # renders the full in-scope namespace set at the subset apex
-        # instead of the C14N 1.0 section 2.3 node-set namespace rule
-        # (namespace nodes render only when in the node-set, with the
-        # visibly-utilized carry-forward the vectors encode).
-        pending "subset-namespace propagation (TODO.c14n/07)"
+        pending "subset rendering divergence (TODO.c14n/07)"
       end
 
       expect(actual).to eq(expected)
@@ -115,17 +92,10 @@ RSpec.describe "W3C C14N conformance (merlin-c14n-three)" do
       "namespace-uri()='http://www.w3.org/2000/09/xmldsig#']",
     ).first
 
-    # The subset = the SignedInfo subtree, selected FROM THE DOCUMENT
-    # (the excluded root must stay in the model or the xml:lang carry
-    # has no ancestor to collect from).
-    subtree = [signed_info]
-    walk = lambda do |node|
-      node.children.each do |child|
-        subtree << child
-        walk.call(child)
-      end
-    end
-    walk.call(signed_info)
+    # The subset = every node of the SignedInfo subtree, selected FROM
+    # THE DOCUMENT (the excluded root must stay in the model or the
+    # xml:lang carry has no ancestor to collect from).
+    subtree = XmlsigSubset.nodes(signed_info)
 
     expected = File.read(File.join(W3C_FIXTURE_DIR, "c14n-27.txt"))
       .gsub("\r\n", "\n")

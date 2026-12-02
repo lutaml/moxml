@@ -23,6 +23,9 @@ module Moxml
 
       INDEXED_ELEMENT_RANK = 1
       ATTRIBUTE_RANK = 0
+      # Namespace nodes sort ahead of their element's attributes
+      # (C14N §2.2: namespace axis before attribute axis).
+      NAMESPACE_RANK = -1
       FALLBACK_RANK = 2
 
       # Below this result size the ancestry walk is cheaper than one
@@ -71,16 +74,22 @@ module Moxml
       # access) fall back to the ancestry path: correct, and only the
       # answer for lanes whose engine already orders natively.
       def fallback_key(node)
-        kind_rank = node.is_a?(Moxml::Attribute) ? ATTRIBUTE_RANK : FALLBACK_RANK
+        kind_rank = if node.is_a?(Moxml::Namespace)
+                      NAMESPACE_RANK
+                    elsif node.is_a?(Moxml::Attribute)
+                      ATTRIBUTE_RANK
+                    else
+                      FALLBACK_RANK
+                    end
         [kind_rank, ancestry_path(node)]
       end
 
-      # Attributes are not children of their element, so their
-      # document position is the parent's; same-parent attributes
-      # keep their relative order (stable sort). A parentless
-      # attribute stays unplaceable.
+      # Attributes and namespace nodes are not children of their
+      # element, so their document position is the parent's;
+      # same-parent nodes keep their relative order (stable sort). A
+      # parentless node stays unplaceable.
       def ancestry_path(node)
-        if node.is_a?(Moxml::Attribute)
+        if node.is_a?(Moxml::Attribute) || node.is_a?(Moxml::Namespace)
           parent = node.parent
           return [2_000_000] unless parent
 

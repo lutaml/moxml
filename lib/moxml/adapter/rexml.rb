@@ -177,7 +177,8 @@ module Moxml
           when ::REXML::CData then :cdata
           when ::REXML::Text then :text
           when ::REXML::Comment then :comment
-          when ::REXML::Attribute then :attribute # but in fact it may be a namespace as well
+          when ::REXML::Attribute
+            namespace_native?(node) ? :namespace : :attribute # but in fact it may be a namespace as well
           when ::REXML::Namespace then :namespace # we don't use this one
           when ::REXML::Instruction then :processing_instruction
           when ::REXML::DocType then :doctype
@@ -570,13 +571,28 @@ module Moxml
           node.value
         end
 
+        # REXML has no namespace object: declarations are xmlns
+        # attributes, and the synthetic natives minted below carry the
+        # same spelling so node_type recognizes either as :namespace.
+        def namespace_native?(node)
+          return false unless node.is_a?(::REXML::Attribute)
+
+          node.prefix == "xmlns" ||
+            (node.name == "xmlns" && node.prefix.to_s.empty?)
+        end
+
+        def namespace_native(prefix, uri, owner)
+          key = prefix.to_s.empty? ? "xmlns" : "xmlns:#{prefix}"
+          ::REXML::Attribute.new(key, uri, owner)
+        end
+
         def namespace(node)
           prefix = node.prefix
           uri = node.namespace(prefix)
           return if prefix.to_s.empty? && uri.to_s.empty?
 
           owner = node.is_a?(::REXML::Attribute) ? node.element : node
-          ::REXML::Attribute.new(prefix, uri, owner)
+          namespace_native(prefix, uri, owner)
         end
 
         def namespace_definitions(node)
@@ -592,13 +608,9 @@ module Moxml
         end
 
         def in_scope_namespaces(element)
-          namespaces = {}
-          element.namespaces.each do |prefix, uri|
-            key = prefix.to_s.empty? ? "xmlns" : prefix.to_s
-            ns = ::REXML::Attribute.new(key, uri, element)
-            namespaces[prefix] = ns
+          element.namespaces.map do |prefix, uri|
+            namespace_native(prefix, uri, element)
           end
-          namespaces.values
         end
 
         # Doctype accessor methods
@@ -645,9 +657,12 @@ module Moxml
         def xpath(node, expression, namespaces = {}, context: nil)
           # rubocop:enable Lint/UnusedMethodArgument
           # REXML's engine answers no text nodes for text() node
-          # tests (D-07, both axes); the reference engine does
-          # (model, XPath evaluation).
-          if expression.match?(/\btext\s*\(/)
+          # tests (D-07, both axes), and matches unprefixed name tests
+          # against default-namespaced elements (the model's
+          # no-namespace rule); the reference engine answers both.
+          if expression.match?(/\btext\s*\(/) ||
+              Moxml::XPath.namespace_axis_expression?(expression) ||
+              Moxml::XPath.unprefixed_name_test_expression?(expression)
             return Moxml::XPath.evaluate_natives(
               node, expression, namespaces || {}, adapter: :rexml
             )

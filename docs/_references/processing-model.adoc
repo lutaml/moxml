@@ -99,7 +99,8 @@ Pins:: `spec/consistency/adapter_parity_spec.rb`
   them, and walks over a DOCTYPE-bearing document are well-defined on
   every adapter.
 * `NodeSet` preserves document order for axis results; unions preserve
-  first-encounter document order.
+  first-encounter document order and count each node once (a union or
+  `count()` never repeats a node two branches reached).
 
 === Names and namespaces
 
@@ -117,6 +118,17 @@ Pins:: `spec/consistency/xpath_idioms_spec.rb`
   bindings **win** over in-scope document declarations.
 * `Element#name` returns the bare tag name; non-element DOM names are
   `"text"` / `"comment"`; a PI's name is its target.
+* Namespace nodes follow the XPath data model: every element owns the
+  nodes of its namespace axis, each carrying the element as `#parent`
+  (the `Element#namespaces` wrappers), while adapters share one native
+  per declaration — the owner is wrapper state, never native state.
+  A namespace node's `name()` is its prefix, its string-value its URI,
+  and its `namespace-uri()` the empty string.
+* The `namespace::` axis, and any expression evaluated with an
+  attribute or namespace node as the context node, run on the
+  reference engine on every adapter: the native lanes either lack the
+  context kind or answer it without the owner link.
+  Pins:: `spec/moxml/namespace_spec.rb`, `spec/moxml/xpath/axes_spec.rb`
 
 === Access semantics
 
@@ -231,6 +243,27 @@ Pins:: `spec/moxml/c14n/adapter_delegation_spec.rb`
 * PI data excludes the separating whitespace after the target; the
   canonical form joins target and non-empty data with a single space.
 * `Moxml::C14n.equivalent?` is the algorithm-aware comparison.
+* Subset canonicalization has two faces. The `xpath:` face keeps the
+  enveloped-signature interop shape: a matched element renders with
+  its namespaces, attributes and direct character data. The `nodes:`
+  face is the literal XMLDsig node-set (the XPath transform's per-node
+  evaluation): a namespace or attribute node renders only when it is
+  in the set (C14N 1.0 §2.3), an in-set namespace node whose owner is
+  omitted renders as a standalone declaration at its document
+  position, and xml:* attributes carry onto elements whose parent is
+  omitted, from the nearest ancestor that declares them (§2.4).
+* Exclusive 1.0 over a node-set follows exc-c14n §3: a namespace node
+  renders when visibly utilized by its owner and not already rendered
+  with the same value by an output ancestor — unless the nearest
+  output ancestor that visibly utilizes the prefix carries no in-set
+  node with that value. PrefixList prefixes (`#default` names the
+  default namespace) follow the inclusive rules instead, and xml:*
+  attributes never cross an omitted ancestor.
+* Conformance: the merlin-c14n-three suite — 27 References under
+  inclusive 1.0, exclusive 1.0 and exclusive with PrefixList
+  `#default`, plus the SignedInfo form — conforms byte-for-byte.
+  Pins:: `spec/moxml/c14n/w3c_conformance_spec.rb`,
+  `spec/moxml/c14n/subset_spec.rb`
 
 === XSLT
 

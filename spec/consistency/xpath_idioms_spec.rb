@@ -65,6 +65,15 @@ RSpec.describe "XPath idioms across adapters" do
         expect(leaf&.name).to eq("leaf")
       end
 
+      # The inverse of the idiom (model §Names and namespaces): a bare
+      # name test never matches a default-namespaced element.
+      it "matches unprefixed name tests against no-namespace elements only" do
+        doc = ctx.parse('<doc><plain xmlns="urn:a"/><child/></doc>')
+        expect(doc.xpath("//child").length).to eq(1)
+        expect(doc.xpath("//plain")).to be_empty
+        expect(doc.xpath("count(//plain)")).to eq(0.0)
+      end
+
       it "resolves attribute-terminal steps in every path position" do
         doc = ctx.parse(plain_xml)
         expect(doc.xpath("//a/@id").first&.value).to eq("x")

@@ -11,7 +11,8 @@ RSpec.describe Moxml::Node, "node_type_map" do
 
   it "covers all standard node types" do
     expected = %i[element text cdata comment processing_instruction
-                  document declaration doctype attribute entity_reference]
+                  document declaration doctype attribute entity_reference
+                  namespace]
     expect(described_class.node_type_map.keys).to match_array(expected)
   end
 

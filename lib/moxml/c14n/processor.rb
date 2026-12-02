@@ -53,6 +53,7 @@ module Moxml
           # Element not in node-set, but its children may be. Pass the
           # element as an omitted ancestor for inheritable-attr fixup.
           new_omitted = omitted_ancestors + [node]
+          @namespace_handler.process_orphan_namespaces(node, output, parent_element)
           node.children.each do |child|
             process_node(child, output, parent_element, new_omitted)
           end

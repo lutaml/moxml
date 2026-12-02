@@ -1093,7 +1093,8 @@ module Moxml
           native_node = unpatch_node(node)
           return [] unless native_node
 
-          if empty_default_namespace_binding?(namespaces)
+          if empty_default_namespace_binding?(namespaces) ||
+              Moxml::XPath.namespace_axis_expression?(expression)
             return Moxml::XPath.evaluate_natives(native_node, expression,
                                                 namespaces,
                                                 adapter: :libxml)
