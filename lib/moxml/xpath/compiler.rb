@@ -1586,44 +1586,78 @@ module Moxml
 
       # ===== NODE FUNCTIONS =====
 
-      # 1. local-name() - Get local name without namespace prefix
+      # 1. local-name() - Get local name without namespace prefix.
+      # Non element/attribute nodes return the node-kind spelling per
+      # XPath 1.0 §4.1 (text -> "", comment -> "comment",
+      # PI -> its target): the XMLDsig XPath transform evaluates
+      # name() with text/comment nodes as context, and a raise there
+      # kills legitimate subset filters (#1282 merlin vectors).
       def on_call_local_name(input, arg = nil)
         argument_or_first_node(input, arg) do |arg_var|
           arg_var
             .if_true do
-              ensure_element_or_attribute(arg_var)
-                .followed_by { block_given? ? yield : arg_var.name }
+              element_or_attribute(arg_var)
+                .if_true do
+                  block_given? ? yield : arg_var.name
+                end
+                .else { node_kind_name(arg_var) }
             end
             .else { string("") }
         end
       end
 
-      # 2. name() - Get expanded/qualified name with namespace
+      # 2. name() - Get expanded/qualified name with namespace. Same
+      # non element/attribute handling as local-name().
       def on_call_name(input, arg = nil)
         argument_or_first_node(input, arg) do |arg_var|
           arg_var
             .if_true do
-              ensure_element_or_attribute(arg_var)
-                .followed_by { block_given? ? yield : arg_var.expanded_name }
+              element_or_attribute(arg_var)
+                .if_true do
+                  block_given? ? yield : arg_var.expanded_name
+                end
+                .else { node_kind_name(arg_var) }
             end
             .else { string("") }
         end
       end
 
-      # 3. namespace-uri() - Get namespace URI
+      # 3. namespace-uri() - Get namespace URI. Non element/attribute
+      # nodes return the empty string per XPath 1.0 §4.1.
       def on_call_namespace_uri(input, arg = nil)
         default = string("")
 
         argument_or_first_node(input, arg) do |arg_var|
           arg_var
             .if_true do
-              ensure_element_or_attribute(arg_var).followed_by do
+              element_or_attribute(arg_var).if_true do
                 arg_var.namespace
                   .if_true { block_given? ? yield : arg_var.namespace.uri }
                   .else { default }
               end
             end
             .else { default }
+        end
+      end
+
+      # The XPath 1.0 §4.1 node-kind spelling for the non
+      # element/attribute node kinds.
+      def node_kind_name(input)
+        text_class = const_ref("Moxml", "Text")
+        cdata_class = const_ref("Moxml", "Cdata")
+        comment_class = const_ref("Moxml", "Comment")
+        pi_class = const_ref("Moxml", "ProcessingInstruction")
+
+        input.is_a?(text_class).or(input.is_a?(cdata_class)).if_true do
+          string("text")
+        end.else do
+          input.is_a?(comment_class).if_true do
+            string("comment")
+          end.else do
+            input.is_a?(pi_class).if_true do
+              input.target
+            end.else { string("") }
+          end
         end
       end
 

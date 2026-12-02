@@ -35,6 +35,16 @@ module Moxml
       name
     end
 
+    # The namespace-qualified expanded name, XPath-compatible: the
+    # compiled engine calls expanded_name on ANY context node when
+    # evaluating name tests and name()/namespace-uri() per node
+    # (the XMLDsig XPath transform evaluates expressions with
+    # attributes as their own context nodes).
+    def expanded_name
+      qualified = qualified_name
+      qualified && !qualified.empty? ? qualified : name
+    end
+
     def value
       # Engines allocate a fresh String per read (Nokogiri attr.value);
       # hydration walks re-read the same wrappers, so the value is

@@ -239,6 +239,10 @@ module Moxml
         node.children.each { |child| mark_all(child, value) }
       end
 
+      class << self
+        public :mark_all
+      end
+
       # Mark an XPath-selected subset: reset the whole model, then
       # flag each matched node by position path. Node-set semantics
       # follow the enveloped-signature interop (libxml2/xmlsec): an
@@ -265,6 +269,50 @@ module Moxml
             node.in_node_set = true
           end
         end
+        carry_xml_attributes_over_excluded_ancestors(root_node)
+      end
+
+      # The xml:* inheritable attributes (xml:lang, xml:space) declared
+      # on ancestors OUTSIDE the node-set carry forward onto subset
+      # elements unless the element (or a nearer included ancestor)
+      # declares its own — the merlin c14n-27 SignedInfo vector pins
+      # the apex carry of xml:lang from the excluded document root.
+      # xml:base is excluded: its fixup is the XmlBaseHandler's job.
+      def self.carry_xml_attributes_over_excluded_ancestors(root_node)
+        marked_elements(root_node).each do |element|
+          inherited = {}
+          ancestor = element.parent
+          while ancestor
+            if ancestor.is_a?(Nodes::ElementNode) && ancestor.in_node_set?
+              break
+            end
+
+            ancestor_attrs = ancestor.respond_to?(:attribute_nodes) ? ancestor.attribute_nodes : []
+            ancestor_attrs.each do |attr|
+              next unless attr.simple_inheritable?
+
+              inherited[attr.name] ||= Nodes::AttributeNode.new(
+                name: attr.name, value: attr.value,
+                namespace_uri: attr.namespace_uri, prefix: attr.prefix,
+              )
+            end
+            ancestor = ancestor.parent
+          end
+          next if inherited.empty?
+
+          inherited.each do |name, attr|
+            own = element.attribute_nodes.find do |a|
+              a.namespace_uri == Moxml::C14n::XML_URI && a.name == name
+            end
+            element.attribute_nodes << attr unless own
+          end
+        end
+      end
+
+      def self.marked_elements(node, acc = [])
+        acc << node if node.is_a?(Nodes::ElementNode) && node.in_node_set?
+        node.children.each { |child| marked_elements(child, acc) }
+        acc
       end
 
       def self.lookup_path(root_node, path)
@@ -282,11 +330,13 @@ module Moxml
         cur.attribute_nodes[path[i + 1]]
       end
 
+      public_class_method :mark_all
+
       private_class_method :build_from_document, :build_node,
                            :build_element_node, :build_namespace_nodes,
                            :build_attribute_nodes, :build_text_node,
                            :build_comment_node, :build_pi_node,
-                           :mark_all, :lookup_path
+                           :lookup_path
     end
   end
 end
