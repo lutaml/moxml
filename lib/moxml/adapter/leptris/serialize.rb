@@ -116,7 +116,11 @@ module Moxml
                   node.to_xml(**(native_expand ? ELEMENT_EXPAND_KWARGS : ELEMENT_DEFAULT_KWARGS))
                 else
                   kwargs = { indent: indent, no_decl: true, encoding: encoding }
-                  kwargs[:expand_empty] = true if native_expand
+                  # expand_empty and indent are exclusive C faces: the
+                  # expansion entry runs the compact expander and
+                  # silently ignores indent. Indented requests expand
+                  # empties through the Ruby normalize pass instead.
+                  kwargs[:expand_empty] = true if native_expand && indent.zero?
                   if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
                     kwargs[:indent_text] = options[:indent_text]
                   end
