@@ -74,6 +74,26 @@ RSpec.describe "XPath idioms across adapters" do
         expect(doc.xpath("count(//plain)")).to eq(0.0)
       end
 
+      # Model §Document order: a mixed node-set reads as the element,
+      # then its namespace nodes, then its attributes, then its
+      # children — the libxml2 node-set order every lane answers.
+      it "orders mixed node-sets element, namespaces, attributes, children" do
+        doc = ctx.parse('<r xmlns:p="urn:p"><a id="1" p:k="v"><c/></a><b/></r>')
+        set = doc.root.xpath(".//* | .//@* | .//namespace::*")
+        expect(set.map(&:node_type)).to eq(
+          %i[namespace element namespace attribute attribute element namespace element namespace],
+        )
+      end
+
+      # Each element owns its namespace nodes (XPath data model): one
+      # shared declaration is four distinct nodes across four elements,
+      # even where the adapter shares one native per declaration.
+      it "counts one namespace node per element, not per declaration" do
+        doc = ctx.parse('<r xmlns:p="urn:p"><a><c/></a><b/></r>')
+        expect(doc.root.xpath("count(.//namespace::p)")).to eq(4.0)
+        expect(doc.root.xpath(".//namespace::p").to_a.size).to eq(4)
+      end
+
       it "resolves attribute-terminal steps in every path position" do
         doc = ctx.parse(plain_xml)
         expect(doc.xpath("//a/@id").first&.value).to eq("x")

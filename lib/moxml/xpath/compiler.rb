@@ -1155,6 +1155,14 @@ module Moxml
 
         handler = name.to_s.gsub("-", "_")
 
+        # Loud degradation: an XPath the engine has no function for
+        # is a named error, never a NoMethodError out of the dispatch.
+        unless self.class.private_method_defined?(:"on_call_#{handler}")
+          raise XPath::Error.new(
+            "XPath function #{name} is not supported by this engine",
+          )
+        end
+
         send(:"on_call_#{handler}", input, *args, &block)
       end
 

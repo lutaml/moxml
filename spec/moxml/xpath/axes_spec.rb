@@ -121,9 +121,9 @@ RSpec.describe "XPath Axes" do
         expect(ns.xpath("count(ancestor-or-self::node())")).to eq(4.0)
       end
 
-      it "sorts namespace nodes ahead of the element's attributes" do
-        ordered = evaluate("/p:root/p:a/namespace::q | /p:root/p:a/@id")
-        expect(ordered.to_a.map(&:node_type)).to eq(%i[namespace attribute])
+      it "orders the element, then its namespace nodes, then its attributes" do
+        ordered = evaluate("/p:root/p:a | /p:root/p:a/namespace::q | /p:root/p:a/@id")
+        expect(ordered.to_a.map(&:node_type)).to eq(%i[element namespace attribute])
       end
     end
 

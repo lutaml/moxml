@@ -383,6 +383,14 @@ RSpec.describe Moxml::XPath::Compiler do
         described_class.compile_with_cache(ast)
       end.to raise_error(NoMethodError, /on_unknown_type/)
     end
+
+    it "raises a named error for a function the engine does not implement" do
+      ast = Moxml::XPath::Parser.parse("empty(/root)")
+
+      expect do
+        described_class.compile_with_cache(ast)
+      end.to raise_error(Moxml::XPath::Error, /function empty is not supported/)
+    end
   end
 
   describe "Cache behavior" do
