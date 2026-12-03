@@ -149,13 +149,16 @@ module Moxml
     # treat a NodeSet as its wrapped-element array via to_ary.
     # The same node-set in document order (XPath path results are
     # conventionally document-ordered; the compiler batches multi-step
-    # evaluation and must re-order). Wrappers are ordered, then the
-    # internal natives are re-paired — no re-wrapping.
+    # evaluation and must re-order). The ordered wrappers are re-pushed
+    # rather than re-wrapped: a fresh wrap of the natives would drop
+    # the wrapper-side owner link of attribute and namespace nodes.
     def document_order
       return self if native_nodes.size < 2
 
       ordered = Moxml::XPath::Ordering.document_order(to_a)
-      NodeSet.new(ordered.map(&:native), @context, @parent_node)
+      self.class.new([], @context, @parent_node).tap do |set|
+        ordered.each { |wrapper| set << wrapper }
+      end
     end
 
     def to_ary
@@ -193,19 +196,49 @@ module Moxml
 
     # Deduplicate nodes based on native object identity
     # This is crucial for XPath operations like descendant-or-self
-    # which may yield the same native node multiple times
+    # which may yield the same native node multiple times. The first
+    # wrapper survives: a fresh wrap of the native would drop the
+    # wrapper-side state (an attribute's or namespace node's owner).
+    # A namespace node's identity is its native PLUS its owner —
+    # adapters share one native per declaration while the data model
+    # gives each element its own node.
     def uniq_by_native
-      seen = {}
-      unique_natives = native_nodes.select do |native|
-        id = native.object_id
-        if seen[id]
-          false
-        else
-          seen[id] = true
+      # A set that carries no wrapper state (never wrapped, not a
+      # prewrapped C-mint face) holds bare natives under one parent:
+      # a namespace native adopted at wrap time always takes that
+      # same owner, so native identity is node identity and the
+      # dedup needs no wrappers — count() over a wide result stays
+      # wrap-free.
+      unless @wrapped || @prewrapped
+        seen = {}.compare_by_identity
+        unique = native_nodes.select do |native|
+          next false if seen.key?(native)
+
+          seen[native] = true
           true
         end
+        return self.class.new(unique, @context, @parent_node)
       end
-      self.class.new(unique_natives, @context)
+
+      seen = {}.compare_by_identity
+      unique = to_a.select do |wrapper|
+        native = wrapper.native
+        if wrapper.is_a?(Moxml::Namespace)
+          owners = (seen[native] ||= {}.compare_by_identity)
+          owner = wrapper.parent&.native
+          next false if owners.key?(owner)
+
+          owners[owner] = true
+        else
+          next false if seen.key?(native)
+
+          seen[native] = true
+        end
+        true
+      end
+      self.class.new([], @context, @parent_node).tap do |set|
+        unique.each { |wrapper| set << wrapper }
+      end
     end
 
     def ==(other)

@@ -354,9 +354,11 @@ module Moxml
             return NATIVE_NODE_TYPE_MAP[node.node_type] || :unknown
           end
           return :document if node.is_a?(::LibXML::XML::Document)
-          # Attr is a separate class (not ::Node) — attribute-terminal
-          # XPath results mint as plain Node without this.
+          # Attr and Namespace are separate classes (not ::Node) —
+          # attribute-terminal and namespace-axis XPath results mint
+          # as plain Node without these.
           return :attribute if node.is_a?(::LibXML::XML::Attr)
+          return :namespace if node.is_a?(::LibXML::XML::Namespace)
 
           wrapper_type = WRAPPER_NODE_TYPE_MAP[node.class]
           return wrapper_type if wrapper_type

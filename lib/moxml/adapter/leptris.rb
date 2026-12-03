@@ -4725,16 +4725,12 @@ module Moxml
           case result
           when Array, NodeSet
             nodes = result.is_a?(NodeSet) ? result.to_a : result
-            seen = {}.compare_by_identity
-            nodes.map { |n| n.is_a?(Moxml::Node) ? n.native : n }
-              .select do |native|
-                if seen.key?(native)
-                  false
-                else
-                  seen[native] = true
-                  true
-                end
-              end
+            # Dedup on the wrappers, not the natives: this binding
+            # shares one namespace native per declaration, and a
+            # namespace node's identity is its native plus its owner.
+            set = NodeSet.new([], node.context)
+            nodes.each { |n| set << n }
+            set.uniq_by_native.native_nodes
           else
             result
           end
