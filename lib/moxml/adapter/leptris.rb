@@ -1011,16 +1011,23 @@ module Moxml
                     @children = nil
                     @children_gen = generation
                   end
+                  adapter = ::Moxml::Adapter::Leptris
                   @children ||= if doc_entity_bearing? ||
-                      !::Moxml::Adapter::Leptris
-                          .children_read_splice_safe?
-                                  # Splice-unsafe builds (1.9.381.0,
-                                  # leptris-ruby#545): the cached face's
-                                  # child list no longer reflects
-                                  # splices — the adapter crossing is
-                                  # the correctness path, and the
-                                  # no-crossing contract is probed off
-                                  # for those builds.
+                      # A document retaining native entity
+                      # references cannot take the mint
+                      # lane: the C mint registers five
+                      # kinds and answers any other as a
+                      # base shell without its kind, so the
+                      # reference came back a plain Node.
+                      adapter.native_keep_entity_refs?(self) ||
+                      # Splice-unsafe builds (1.9.381.0,
+                      # leptris-ruby#545): the cached face's
+                      # child list no longer reflects
+                      # splices — the adapter crossing is
+                      # the correctness path, and the
+                      # no-crossing contract is probed off
+                      # for those builds.
+                      !adapter.children_read_splice_safe?
                                   super
                                 else
                                   NodeSet.new(children_read, ctx, self,
@@ -2121,7 +2128,14 @@ module Moxml
         end
 
         def create_document(_native_doc = nil)
-          register_mint_klasses!(::Leptris::XML::Document.create)
+          doc = ::Leptris::XML::Document.create
+          # A fresh document carries no entity markers. Parse records
+          # the verdict for parsed documents and the ER paths flip it
+          # when marker text enters the tree; without the stamp every
+          # read on a built document paid the restoration scan and
+          # every children walk the marker split.
+          attachments.set(doc, :entity_markers, false)
+          register_mint_klasses!(doc)
         end
 
         # Register the Identity classes as the document's walk- and
@@ -2272,6 +2286,11 @@ module Moxml
 
         def create_native_entity_reference(name, owner_doc = nil)
           if NATIVE_ENTITY_REFS && owner_doc
+            # The document now retains a native entity reference. The
+            # C-mint children lane registers five kinds and mints any
+            # other as a base shell that has lost its kind, so its
+            # trees take the binding children path (native_keep_entity_refs?).
+            attachments.set(owner_doc, :keep_entity_refs, true)
             return owner_doc.create_entity_reference(name.to_s)
           end
 
@@ -3760,6 +3779,13 @@ module Moxml
               attachments.set(parent.document, :entity_markers, true)
               bump_serialize_generation
               return child
+            end
+            if NATIVE_ENTITY_REFS && child.is_a?(::Leptris::XML::EntityReference)
+              # An attached native entity reference (created under
+              # another document, or a detached one) puts the parent's
+              # document on the binding children path too — see
+              # create_native_entity_reference.
+              attachments.set(parent.document, :keep_entity_refs, true)
             end
             if NATIVE_MUTATIONS_COHERENT && parent.is_a?(NN) && child.is_a?(NN)
               # 1.9.304 (leptris-ruby#376): the plain C add rejects
