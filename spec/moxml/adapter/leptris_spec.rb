@@ -653,6 +653,49 @@ RSpec.describe Moxml::Adapter::Leptris do
       expect(doc.at_xpath("//a").to_xml).to eq("<a>text</a>")
     end
 
+    it "stamps a built document entity-free until marker text enters the tree" do
+      # Reads and children walks on a built document skip the marker
+      # machinery (the stamp used to stay unset, which reads as
+      # bearing: every text read paid the restoration scan and every
+      # children walk the marker split). A created entity reference is
+      # a real node on this lane — no marker text, verdict unchanged.
+      doc = ctx.create_document
+      root = doc.add_element("root")
+      root.add_element("a").content = "text"
+      expect(described_class.entity_bearing?(root.native)).to be(false)
+      root.add_child(doc.create_entity_reference("nbsp"))
+      expect(described_class.entity_bearing?(root.native)).to be(false)
+      expect(doc.to_xml).to include("&nbsp;")
+
+      # The builder's entity_reference DSL lands marker text in the
+      # tree and flips the verdict: the split exposes the reference.
+      built = Moxml::Builder.new(ctx).build do
+        element "root" do
+          entity_reference "nbsp"
+        end
+      end
+      expect(described_class.entity_bearing?(built.root.native)).to be(true)
+      expect(built.root.children.first).to be_a(Moxml::EntityReference)
+      expect(built.to_xml).to include("&nbsp;")
+    end
+
+    it "keeps native entity references first-class off the mint lane" do
+      # A document that retains native entity references (keep mode, or
+      # one a reference was created for) cannot take the C-mint children
+      # lane: the mint registers five kinds and answered the reference
+      # as a base shell that had lost its kind (node_type :node).
+      keep = Moxml.new(:leptris) { |c| c.entity_mode = :keep }
+      doc = keep.parse('<!DOCTYPE root [<!ENTITY nbsp "&#160;">]><root>a&nbsp;b</root>')
+      kids = doc.root.children.to_a
+      expect(kids.map(&:node_type)).to eq(%i[text entity_reference text])
+      expect(kids[1].name).to eq("nbsp")
+
+      built = ctx.create_document
+      root = built.add_element("root")
+      root.add_child(built.create_entity_reference("nbsp"))
+      expect(root.children.first).to be_a(Moxml::EntityReference)
+    end
+
     it "validates entity_mode" do
       config = Moxml::Config.new(:leptris)
       config.entity_mode = :keep
