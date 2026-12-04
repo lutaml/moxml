@@ -12,7 +12,10 @@ module Moxml
         # it through its parent chain; the C climb is the fallback.
         def entity_bearing?(native, doc = nil)
           if NATIVE_READ_LAYER && native.is_a?(::Leptris::XML::NativeNode)
-            return document_entity_bearing?(doc || doc_for(native))
+            doc ||= doc_for(native)
+            return false if doc.nil?
+
+            return attachments.get(doc, :entity_markers) != false
           end
 
           case native
@@ -23,25 +26,8 @@ module Moxml
             # Parentless elements come only from Iterparse —
             # engine parsed, outside the marker pipeline: never
             # bearing.
-            document_entity_bearing?(native.document)
-          end
-        end
-
-        # The document-level verdict. A marker record decides (parse
-        # writes it, the ER paths flip it); with no record, a built
-        # document (create_document stamps :built) is entity-free until
-        # an ER path records markers, while a document of unknown
-        # provenance (XSLT output, a caller-wrapped native) stays
-        # conservative. Built documents carry no marker record on
-        # purpose: the document serializer's fast lane is gated on the
-        # record's absence.
-        def document_entity_bearing?(doc)
-          return false if doc.nil?
-
-          if attachments.key?(doc, :entity_markers)
-            attachments.get(doc, :entity_markers) != false
-          else
-            !attachments.get(doc, :built)
+            doc = native.document
+            doc.nil? ? false : attachments.get(doc, :entity_markers) != false
           end
         end
 
