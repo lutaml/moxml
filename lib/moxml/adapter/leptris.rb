@@ -2129,12 +2129,13 @@ module Moxml
 
         def create_document(_native_doc = nil)
           doc = ::Leptris::XML::Document.create
-          # A fresh document carries no entity markers. Parse records
-          # the verdict for parsed documents and the ER paths flip it
-          # when marker text enters the tree; without the stamp every
-          # read on a built document paid the restoration scan and
-          # every children walk the marker split.
-          attachments.set(doc, :entity_markers, false)
+          # A fresh document is entity-free: parse records the marker
+          # verdict and the ER paths flip it when marker text enters
+          # the tree. The :built fact lets the verdict resolve "no
+          # marker record" as entity-free (markers.rb) without a
+          # marker record of its own — the document serializer's fast
+          # lane is gated on that record's absence, and stays open.
+          attachments.set(doc, :built, true)
           register_mint_klasses!(doc)
         end
 
@@ -3527,6 +3528,7 @@ module Moxml
 
         def rebuild_foreign_child(parent_nn, child_nn)
           doc = NN_DOCUMENT.bind_call(parent_nn)
+          inherit_document_facts(doc, NN_DOCUMENT.bind_call(child_nn))
           rebuilt =
             case child_nn.node_type
             when :element
@@ -3618,6 +3620,8 @@ module Moxml
           parent_doc = parent.is_a?(NN) ? NN_DOCUMENT.bind_call(parent) : parent.document
           return if parent_doc.nil? || child_doc.equal?(parent_doc)
 
+          inherit_document_facts(parent_doc, child_doc)
+
           # moxml#308: one source document's children attach
           # node-by-node — dedup by identity or the pin list grows
           # linearly with append count (GB-scale malloc on
@@ -3628,6 +3632,32 @@ module Moxml
 
           docs << owner
           attachments.set(parent_doc, :adopted_docs, docs)
+        end
+
+        # Document-level facts travel with moved content (marker
+        # presence, native entity references): a subtree or text node
+        # leaving a marker-bearing document carries its markers, so
+        # the receiving document is bearing from here on — reads and
+        # walks restore them. Built documents are entity-free by
+        # default; without this the moved text degraded to literal
+        # marker characters. Wrapper stamps re-derive only when a
+        # fact actually changed.
+        def inherit_document_facts(parent_doc, child_doc)
+          return if parent_doc.nil? || child_doc.nil? ||
+            child_doc.equal?(parent_doc)
+
+          changed = false
+          if document_entity_bearing?(child_doc) &&
+              attachments.get(parent_doc, :entity_markers) != true
+            attachments.set(parent_doc, :entity_markers, true)
+            changed = true
+          end
+          if attachments.get(child_doc, :keep_entity_refs) == true &&
+              attachments.get(parent_doc, :keep_entity_refs) != true
+            attachments.set(parent_doc, :keep_entity_refs, true)
+            changed = true
+          end
+          bump_serialize_generation if changed
         end
 
         # True when new_node's owning document (or the absorber its
