@@ -12,6 +12,10 @@ module ModelCoverage
       section: "Document order and traversal",
       pin: "spec/consistency/adapter_parity_spec.rb",
     },
+    "document order of mixed node-sets" => {
+      section: "Document order and traversal",
+      pin: "spec/consistency/xpath_idioms_spec.rb",
+    },
     "name resolution" => {
       section: "Names and namespaces",
       pin: "spec/consistency/xpath_idioms_spec.rb",

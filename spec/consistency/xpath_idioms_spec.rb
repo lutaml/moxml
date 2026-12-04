@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 # Processing model §Names and namespaces (normative): pinned here.
+# Processing model §Document order and traversal (normative): pinned here.
 # Processing model §XPath evaluation (normative): pinned here.
 
 require "spec_helper"
