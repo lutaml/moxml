@@ -88,7 +88,7 @@ listings or serialization child walks.
 
 === Document order and traversal
 
-Pins:: `spec/consistency/adapter_parity_spec.rb`
+Pins:: `spec/consistency/adapter_parity_spec.rb`, `spec/consistency/xpath_idioms_spec.rb`
 
 * `children` lists nodes in document order.
 * Walks (`each_node`, `materialize`) visit depth-first, pre-order.
@@ -101,6 +101,10 @@ Pins:: `spec/consistency/adapter_parity_spec.rb`
 * `NodeSet` preserves document order for axis results; unions preserve
   first-encounter document order and count each node once (a union or
   `count()` never repeats a node two branches reached).
+* Document order of a mixed node-set is the element, then its
+  namespace nodes, then its attributes, then its children — the
+  libxml2 node-set order, so `.//* | .//@* | .//namespace::*` reads
+  the same on every adapter.
 
 === Names and namespaces
 
@@ -122,6 +126,10 @@ Pins:: `spec/consistency/xpath_idioms_spec.rb`
   nodes of its namespace axis, each carrying the element as `#parent`
   (the `Element#namespaces` wrappers), while adapters share one native
   per declaration — the owner is wrapper state, never native state.
+  A namespace node's identity is therefore its native **plus its
+  owner**: one declaration shared by four elements is four distinct
+  nodes (`count(.//namespace::p)` answers 4), and a node-set that is
+  deduplicated or re-ordered keeps the wrappers, never their natives.
   A namespace node's `name()` is its prefix, its string-value its URI,
   and its `namespace-uri()` the empty string.
 * The `namespace::` axis, and any expression evaluated with an
