@@ -655,14 +655,18 @@ RSpec.describe Moxml::Adapter::Leptris do
 
     it "stamps a built document entity-free until marker text enters the tree" do
       # Reads and children walks on a built document skip the marker
-      # machinery (the stamp used to stay unset, which reads as
+      # machinery (its verdict used to stay unset, which reads as
       # bearing: every text read paid the restoration scan and every
-      # children walk the marker split). A created entity reference is
-      # a real node on this lane — no marker text, verdict unchanged.
+      # children walk the marker split). The :built fact carries the
+      # verdict — no marker record, so the document serializer keeps
+      # its fast lane and built output stays indented by default. A
+      # created entity reference is a real node on this lane — no
+      # marker text, verdict unchanged.
       doc = ctx.create_document
       root = doc.add_element("root")
       root.add_element("a").content = "text"
       expect(described_class.entity_bearing?(root.native)).to be(false)
+      expect(doc.to_xml).to eq("<root>\n  <a>text</a>\n</root>\n")
       root.add_child(doc.create_entity_reference("nbsp"))
       expect(described_class.entity_bearing?(root.native)).to be(false)
       expect(doc.to_xml).to include("&nbsp;")
@@ -677,6 +681,14 @@ RSpec.describe Moxml::Adapter::Leptris do
       expect(described_class.entity_bearing?(built.root.native)).to be(true)
       expect(built.root.children.first).to be_a(Moxml::EntityReference)
       expect(built.to_xml).to include("&nbsp;")
+
+      # A subtree moved out of a marker-bearing document carries its
+      # markers: the receiving document is bearing from then on.
+      src = ctx.parse("<r><a>x&nbsp;y</a></r>")
+      dst = ctx.create_document
+      dst.add_element("root").add_child(src.at_xpath("//a"))
+      expect(described_class.entity_bearing?(dst.root.native)).to be(true)
+      expect(dst.at_xpath("//a").text).to eq("x&nbsp;y")
     end
 
     it "keeps native entity references first-class off the mint lane" do
