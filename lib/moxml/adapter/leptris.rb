@@ -2128,15 +2128,7 @@ module Moxml
         end
 
         def create_document(_native_doc = nil)
-          doc = ::Leptris::XML::Document.create
-          # A fresh document is entity-free: parse records the marker
-          # verdict and the ER paths flip it when marker text enters
-          # the tree. The :built fact lets the verdict resolve "no
-          # marker record" as entity-free (markers.rb) without a
-          # marker record of its own — the document serializer's fast
-          # lane is gated on that record's absence, and stays open.
-          attachments.set(doc, :built, true)
-          register_mint_klasses!(doc)
+          register_mint_klasses!(::Leptris::XML::Document.create)
         end
 
         # Register the Identity classes as the document's walk- and
@@ -3647,8 +3639,13 @@ module Moxml
             child_doc.equal?(parent_doc)
 
           changed = false
-          if document_entity_bearing?(child_doc) &&
-              attachments.get(parent_doc, :entity_markers) != true
+          child_bearing = if attachments.key?(child_doc, :entity_markers)
+                            attachments.get(child_doc, :entity_markers) != false
+                          else
+                            # No record: unknown provenance — conservative.
+                            true
+                          end
+          if child_bearing && attachments.get(parent_doc, :entity_markers) != true
             attachments.set(parent_doc, :entity_markers, true)
             changed = true
           end
