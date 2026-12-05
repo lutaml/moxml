@@ -47,11 +47,6 @@ module Moxml
           xml
         end
 
-        # Element-face trailing-newline strip: engine fix landed in
-        # 1.9.42; armed only on older floor bindings.
-        TRAILING_NL_STRIP_ACTIVE =
-          Gem::Version.new(::Leptris::VERSION) < Gem::Version.new("1.9.42")
-
         # The binding's element face with all-default options — the
         # frozen splat keeps the hot argless path allocation-free.
         # Native expand-empty (engine #882, libleptris 1.9.95,
@@ -60,23 +55,16 @@ module Moxml
         # its "/>" probe scan drop out of the element path. The
         # document face does not expose the option yet; documents
         # keep the Ruby pass.
-        EXPAND_EMPTY_NATIVE =
-          Gem::Version.new(::Leptris::VERSION) >= Gem::Version.new("1.9.144")
-
         ELEMENT_DEFAULT_KWARGS = { indent: 0, no_decl: true, encoding: nil }.freeze
         ELEMENT_EXPAND_KWARGS =
-          if EXPAND_EMPTY_NATIVE
-            { indent: 0, no_decl: true, encoding: nil, expand_empty: true }.freeze
-          else
-            ELEMENT_DEFAULT_KWARGS
-          end.freeze
+          { indent: 0, no_decl: true, encoding: nil, expand_empty: true }.freeze
 
         # Elements (not documents) with expand_empty and NO
         # indent-unit string: the C ext entry handles expansion. The
         # element unit serializer does not take the flag — those keep
         # the Ruby pass.
         def native_expand?(node, options)
-          EXPAND_EMPTY_NATIVE && options[:expand_empty] &&
+          options[:expand_empty] &&
             !node.is_a?(::Leptris::XML::Document) &&
             !options[:indent_text].is_a?(String)
         end
@@ -112,77 +100,44 @@ module Moxml
           indent = options.fetch(:indent, 0)
           encoding = options[:encoding] == "UTF-8" ? nil : options[:encoding]
           native_expand = native_expand?(node, options)
-          xml = if indent.zero? && encoding.nil?
-                  node.to_xml(**(native_expand ? ELEMENT_EXPAND_KWARGS : ELEMENT_DEFAULT_KWARGS))
-                else
-                  kwargs = { indent: indent, no_decl: true, encoding: encoding }
-                  kwargs[:expand_empty] = true if native_expand
-                  if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
-                    kwargs[:indent_text] = options[:indent_text]
-                  end
-                  node.to_xml(**kwargs)
-                end
-          # Element output always ends with the close tag — but older
-          # engines append a stray trailing newline when the element's
-          # last text child is non-ASCII (fixed engine side in
-          # 1.9.42). The strip stays armed only below that version —
-          # a regex sub per element serialize is measurable in bulk.
-          TRAILING_NL_STRIP_ACTIVE ? xml.sub(/\n+\z/, "") : xml
+          # Element output always ends with the close tag (the stray
+          # trailing newline on a non-ASCII last text child was fixed
+          # engine side in 1.9.42).
+          if indent.zero? && encoding.nil?
+            node.to_xml(**(native_expand ? ELEMENT_EXPAND_KWARGS : ELEMENT_DEFAULT_KWARGS))
+          else
+            kwargs = { indent: indent, no_decl: true, encoding: encoding }
+            kwargs[:expand_empty] = true if native_expand
+            if INDENT_UNIT_SUPPORTED && options[:indent_text].is_a?(String)
+              kwargs[:indent_text] = options[:indent_text]
+            end
+            node.to_xml(**kwargs)
+          end
         end
 
-        # A bare ampersand — not starting a named or numeric entity
-        # reference. Some engine builds (observed: the Linux 1.9.50
-        # platform gem) emit text-content ampersands unescaped; the
-        # detection below is a no-op on correct builds.
-        RAW_AMP_RE = /&(?!#{Entity::NAME_PATTERN};|#\d+;|#x[0-9A-Fa-f]+;)/
-        # The unescaped-ampersand emission was observed on the Linux
-        # 1.9.50 platform gem; correct builds make the probe a
-        # no-op that still pays its scan (~2µs per document
-        # serialize). Stand it down on modern engines — the
-        # consistency round-trips fail loudly on any regression.
-        RAW_AMP_GUARD_ACTIVE =
-          Gem::Version.new(::Leptris::VERSION) < Gem::Version.new("1.9.60")
-
-        # A raw "<" in text position — the engine intermittently
-        # lost the escape when parsing under allocation pressure
-        # (leptris-ruby#131), so a decoded &#x3c; serialized bare and
-        # reparsing truncated at it. Fixed in leptris 1.9.80 (verified
-        # 0/200 on the churn repro); the guard stays armed below that
-        # version and for any future build that regresses — the
-        # parse-under-pressure spec in leptris_spec fails loudly if a
-        # fixed-version build corrupts while the guard is stood down.
-        RAW_LT_RE = /<(?![A-Za-z_:\/?!])/
-        RAW_LT_TRIGGER_RE = /<[^A-Za-z_:\/?!]/
-        RAW_LT_GUARD_ACTIVE =
-          Gem::Version.new(::Leptris::VERSION) < Gem::Version.new("1.9.80")
-
+        # Expand-empty for the shapes the engine does not handle
+        # natively (documents; elements serialized with an indent-unit
+        # string). The libxml2-layout serializer keeps attribute
+        # apostrophes literal, and the bare-& / raw-< emission bugs are
+        # fixed below the binding floor (1.9.60, 1.9.80) — the
+        # consistency round-trips and the parse-under-pressure spec
+        # fail loudly on any regression.
         def normalize_serialization(xml, options)
-          # The libxml2-layout serializer (>= 1.9.42) keeps attribute
-          # apostrophes literal; older engines escaped them.
-          needs_apos = !LIBXML2_LAYOUT_PARITY && xml.include?("&apos;")
           needs_expand = options[:expand_empty] &&
             !options[:__expand_handled_natively] &&
             xml.include?("/>")
-          # Corruption guards: the 1-char ampersand probe is ~1µs
-          # (memchr-class); the raw-< scan runs only on builds that
-          # still carry the parse race (leptris-ruby#131).
-          needs_amp = RAW_AMP_GUARD_ACTIVE &&
-            xml.include?("&") && xml.match?(RAW_AMP_RE)
-          needs_lt = RAW_LT_GUARD_ACTIVE && xml.match?(RAW_LT_TRIGGER_RE)
-          return xml unless needs_apos || needs_expand || needs_amp || needs_lt
+          return xml unless needs_expand
 
           out = +""
           pos = 0
           while pos < xml.length
             opener_at, terminator = next_literal_region(xml, pos)
             if opener_at.nil?
-              out << normalize_markup(xml[pos..], needs_apos, needs_expand,
-                                      needs_amp: needs_amp, needs_lt: needs_lt)
+              out << normalize_markup(xml[pos..])
               break
             end
 
-            out << normalize_markup(xml[pos...opener_at], needs_apos, needs_expand,
-                                    needs_amp: needs_amp, needs_lt: needs_lt)
+            out << normalize_markup(xml[pos...opener_at])
             search_from = opener_at + opener_at_offset(terminator)
             close = xml.index(terminator, search_from)
             close_end = close.nil? ? xml.length : close + terminator.length
@@ -214,18 +169,12 @@ module Moxml
           terminator == "-->" ? 4 : 0
         end
 
-        def normalize_markup(markup, needs_apos, needs_expand, needs_amp: false, needs_lt: false)
-          markup = markup.gsub("&apos;", "'") if needs_apos
-          if needs_expand
-            markup = markup.gsub(EMPTY_ELEMENT_RE) do
-              "<#{Regexp.last_match(1)}#{Regexp.last_match(2)}></#{Regexp.last_match(1)}>"
-            end
+        # Expand empty elements outside literal regions: this never sees
+        # CDATA/comment/PI content, where markup is literal data.
+        def normalize_markup(markup)
+          markup.gsub(EMPTY_ELEMENT_RE) do
+            "<#{Regexp.last_match(1)}#{Regexp.last_match(2)}></#{Regexp.last_match(1)}>"
           end
-          # Segment-aware: this never sees CDATA/comment/PI content,
-          # where bare & and < are literal data.
-          markup = markup.gsub(RAW_AMP_RE, "&amp;") if needs_amp
-          markup = markup.gsub(RAW_LT_RE, "&lt;") if needs_lt
-          markup
         end
       end
     end
