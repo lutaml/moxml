@@ -134,7 +134,10 @@ module Moxml
                 config.huge
               end
             else
-              ::Nokogiri::XML(processed_xml, nil, "UTF-8") do |config|
+              # libxml2 takes the document URL at parse only (there is
+              # no url= setter): the base URI rides the url argument,
+              # and Document#url answers it natively.
+              ::Nokogiri::XML(processed_xml, options[:base_uri], "UTF-8") do |config|
                 config.strict.nonet
                 config.recover unless options[:strict]
                 config.noblanks if options[:noblanks]

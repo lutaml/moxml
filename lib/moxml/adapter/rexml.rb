@@ -657,12 +657,15 @@ module Moxml
         def xpath(node, expression, namespaces = {}, context: nil)
           # rubocop:enable Lint/UnusedMethodArgument
           # REXML's engine answers no text nodes for text() node
-          # tests (D-07, both axes), and matches unprefixed name tests
+          # tests (D-07, both axes), matches unprefixed name tests
           # against default-namespaced elements (the model's
-          # no-namespace rule); the reference engine answers both.
+          # no-namespace rule), and silently answers an empty set for
+          # an XPath 2.0+ function call; the reference engine answers
+          # the first two and names the unsupported function.
           if expression.match?(/\btext\s*\(/) ||
               Moxml::XPath.namespace_axis_expression?(expression) ||
-              Moxml::XPath.unprefixed_name_test_expression?(expression)
+              Moxml::XPath.unprefixed_name_test_expression?(expression) ||
+              Moxml::XPath.xpath20_function_expression?(expression)
             return Moxml::XPath.evaluate_natives(
               node, expression, namespaces || {}, adapter: :rexml
             )

@@ -51,6 +51,13 @@ module Moxml
           )
         end
 
+        # Engines that carry the document URI natively update it here
+        # (leptris: the engine's document-URI property, which
+        # base-uri() and document-uri() evaluate against). The
+        # facade's Document#base_uri is the answer on every adapter;
+        # engines without the property keep the default no-op.
+        def set_document_base_uri(_native_document, _uri); end
+
         # Uniform fragment parsing: returns the fragment's top-level
         # nodes as native objects. Engines without a fragment node
         # type (everything but Nokogiri) get the wrapper-parse

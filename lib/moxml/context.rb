@@ -132,6 +132,11 @@ module Moxml
       Wrappers::Document.new(config.adapter.create_document(native_doc), self)
     end
 
+    # Parse XML. `base_uri:` records the document's base URI (model
+    # §Parsing): a File input defaults to its path, an explicit
+    # `base_uri: nil` means none. Document#base_uri answers it on
+    # every adapter; engines that carry the URI evaluate base-uri()
+    # and document-uri() against it.
     def parse(xml, options = {})
       xml_string = if xml.is_a?(String)
                      xml
@@ -148,6 +153,12 @@ module Moxml
       has_declaration = xml_string.valid_encoding? &&
         xml_string.match?(/\A[ \t\r\n\f\v\0]*<\?xml/)
 
+      base_uri = if options.key?(:base_uri)
+                   options[:base_uri]
+                 elsif xml.is_a?(File)
+                   xml.path
+                 end
+
       # Parse with adapter, passing self (context) so adapter can use our config
       parsed_options = default_options.merge(options)
       doc = config.adapter.parse(xml_string, parsed_options, self)
@@ -155,6 +166,7 @@ module Moxml
 
       # Set declaration flag on Document wrapper (proper OOP)
       doc.has_xml_declaration = has_declaration if doc.is_a?(Document)
+      doc.base_uri = base_uri if base_uri && doc.is_a?(Document)
 
       doc
     end

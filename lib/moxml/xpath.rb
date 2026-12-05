@@ -91,5 +91,30 @@ module Moxml
         child.is_a?(AST::Node) && contains_unprefixed_name_test?(child)
       end
     end
+
+    # The XPath 1.0 function set. A call to anything else is an XPath
+    # 2.0+ function (base-uri, document-uri, root, ends-with, ...):
+    # engines without it must answer the named unsupported-function
+    # error through the reference engine, never a NoMethodError out of
+    # their compiler (oga) or a silent empty set (REXML). Read off the
+    # lexer — the parser drops names it does not know, so the AST
+    # cannot see them; node-type tests (text(), node()) are their own
+    # token kind and never count.
+    XPATH10_FUNCTIONS = %w[
+      id local-name namespace-uri name string concat starts-with contains
+      substring-before substring-after substring string-length
+      normalize-space translate boolean not true false lang number sum
+      floor ceiling round position last count
+    ].freeze
+
+    def xpath20_function_expression?(expression)
+      tokens = Lexer.new(expression).tokenize
+      tokens.each_with_index.any? do |token, index|
+        token[0] == :name && tokens[index + 1]&.first == :lparen &&
+          !XPATH10_FUNCTIONS.include?(token[1])
+      end
+    rescue SyntaxError
+      false
+    end
   end
 end

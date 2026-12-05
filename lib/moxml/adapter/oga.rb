@@ -594,10 +594,14 @@ module Moxml
           # oga's engine has no xmlns: default-namespace idiom
           # (D-01), and matches unprefixed name tests against
           # default-namespaced elements (the model's no-namespace
-          # rule); the reference engine implements both.
+          # rule); the reference engine implements both. A call to an
+          # XPath 2.0+ function would otherwise leave the engine's
+          # compiler raising NoMethodError — the reference engine
+          # names the unsupported function.
           if expression.include?("xmlns:") ||
               Moxml::XPath.namespace_axis_expression?(expression) ||
-              Moxml::XPath.unprefixed_name_test_expression?(expression)
+              Moxml::XPath.unprefixed_name_test_expression?(expression) ||
+              Moxml::XPath.xpath20_function_expression?(expression)
             return Moxml::XPath.evaluate_natives(
               node, expression, namespaces || {}, adapter: :oga
             )
