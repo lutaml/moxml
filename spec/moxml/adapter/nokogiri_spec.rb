@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "tempfile"
+
 require "nokogiri"
 require "moxml/adapter/nokogiri"
 
@@ -34,6 +36,31 @@ RSpec.describe Moxml::Adapter::Nokogiri do
       doc = Moxml.new(:nokogiri).parse("<root><unclosed>", strict: false)
       expect(doc.parse_errors).not_to be_empty
       expect(doc.parse_errors).to all(be_a(String))
+    end
+  end
+
+  # libxml2 takes the document URL at parse only (no url= setter): an
+  # explicit base_uri and a File input's path both ride the parse-time
+  # URL, so the native document and Document#base_uri agree.
+  describe "document URL at parse time" do
+    let(:ctx) { Moxml.new(:nokogiri) }
+
+    it "carries an explicit base URI on the native document" do
+      doc = ctx.parse("<r/>", base_uri: "https://example.org/doc.xml")
+      expect(doc.native.url).to eq("https://example.org/doc.xml")
+    end
+
+    it "carries a File input's path unless told otherwise" do
+      Tempfile.create(["moxml-native-url", ".xml"]) do |file|
+        file.write("<r/>")
+        file.close
+
+        doc = File.open(file.path, "rb") { |io| ctx.parse(io) }
+        expect(doc.native.url).to eq(file.path)
+
+        none = File.open(file.path, "rb") { |io| ctx.parse(io, base_uri: nil) }
+        expect(none.native.url).to be_nil
+      end
     end
   end
 

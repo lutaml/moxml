@@ -18,6 +18,12 @@ RSpec.describe "Document base URI across adapters" do
 
     context "with #{adapter_name}" do
       let(:ctx) { Moxml.new(adapter_name) }
+      # Engines whose document carries the URI evaluate the URI
+      # functions against it; every other lane names the function.
+      let(:carries_uri) do
+        adapter_name == :leptris &&
+          Leptris::XML::FFI.respond_to?(:leptris_document_set_uri)
+      end
 
       it "answers nil without a base URI and the given URI with one" do
         expect(ctx.parse("<r/>").base_uri).to be_nil
@@ -32,16 +38,21 @@ RSpec.describe "Document base URI across adapters" do
         Tempfile.create(["moxml-base-uri", ".xml"]) do |file|
           file.write("<r/>")
           file.close
-          expect(ctx.parse(File.open(file.path, "rb")).base_uri).to eq(file.path)
-          expect(ctx.parse(File.open(file.path, "rb"), base_uri: nil).base_uri).to be_nil
-          expect(ctx.parse(File.open(file.path, "rb"), base_uri: DOC_URI).base_uri).to eq(DOC_URI)
+
+          from_file = lambda do |options = {}|
+            File.open(file.path, "rb") { |io| ctx.parse(io, options) }
+          end
+          expect(from_file.call.base_uri).to eq(file.path)
+          expect(from_file.call(base_uri: nil).base_uri).to be_nil
+          expect(from_file.call(base_uri: DOC_URI).base_uri).to eq(DOC_URI)
+          if carries_uri
+            expect(from_file.call.at_xpath("document-uri(/)").to_s).to eq(file.path)
+          end
         end
       end
 
       it "evaluates base-uri() and document-uri() only where the engine carries the URI" do
         doc = ctx.parse('<r xml:base="sub/"><a/></r>', base_uri: DOC_URI)
-        carries_uri = adapter_name == :leptris &&
-          Leptris::XML::FFI.respond_to?(:leptris_document_set_uri)
 
         if carries_uri
           expect(doc.root.xpath("base-uri(.)").to_s).to eq("https://example.org/dir/sub/")
