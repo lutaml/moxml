@@ -402,6 +402,23 @@ module Moxml
           )
         end
 
+        # The engine's document-URI property (libleptris 1.9.459 /
+        # leptris#2278): what base-uri() resolves the xml:base chain
+        # against and document-uri() answers. Bindings below the
+        # floor have no setter — the facade's Document#base_uri stays
+        # the answer there.
+        DOCUMENT_URI_NATIVE =
+          ::Leptris::XML::FFI.respond_to?(:leptris_document_set_uri)
+
+        def set_document_base_uri(native_document, uri)
+          return unless DOCUMENT_URI_NATIVE
+
+          doc = native_document.is_a?(NN) ? to_binding(native_document) : native_document
+          ::Leptris::XML::FFI.check_status(
+            ::Leptris::XML::FFI.leptris_document_set_uri(doc.c_ptr, uri.to_s),
+          )
+        end
+
         def marker_text_for(parent, name)
           return nil unless parent.is_a?(::Leptris::XML::Element)
 

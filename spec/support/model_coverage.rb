@@ -45,6 +45,10 @@ module ModelCoverage
       section: "Parsing",
       pin: "spec/moxml/entity_spec.rb",
     },
+    "document base URI" => {
+      section: "Parsing",
+      pin: "spec/consistency/base_uri_spec.rb",
+    },
     "XPath evaluation and declared idioms" => {
       section: "XPath evaluation",
       pin: "spec/consistency/xpath_idioms_spec.rb",

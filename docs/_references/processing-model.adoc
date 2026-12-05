@@ -166,7 +166,7 @@ with an unambiguous local name.
 
 === Parsing
 
-Pins:: `spec/consistency/eol_normalization_spec.rb`, `spec/moxml/document_parse_diagnostics_spec.rb`, `spec/moxml/entity_spec.rb`
+Pins:: `spec/consistency/base_uri_spec.rb`, `spec/consistency/eol_normalization_spec.rb`, `spec/moxml/document_parse_diagnostics_spec.rb`, `spec/moxml/entity_spec.rb`
 
 * Modes: strict (errors raise) and recover (errors surface via
   `parse_diagnostics` / `parse_errors`, both `[{kind:, message:}]`).
@@ -178,6 +178,13 @@ Pins:: `spec/consistency/eol_normalization_spec.rb`, `spec/moxml/document_parse_
   `:keep` (reference nodes preserved with marker machinery),
   `:disabled`, `:custom` (provider). Restoration of marker-bearing
   values is marker-driven and generation-stamped.
+* Document base URI: `parse(xml, base_uri: uri)` records the URI the
+  document was parsed with — a `File` input defaults to its path —
+  and `Document#base_uri` (Nokogiri's `#url`) answers it, `nil` when
+  none. Engines that carry the URI evaluate `base-uri()` (resolving
+  the `xml:base` chain) and `document-uri()` against it; every other
+  lane raises the named unsupported-function error for them — never
+  an empty answer.
 
 === XPath evaluation
 

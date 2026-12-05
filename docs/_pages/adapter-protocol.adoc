@@ -20,7 +20,11 @@ code disagree.
 Parse and document lifecycle::
 `parse(xml, options, context)` — `noblanks: true` drops
 whitespace-only text nodes where the engine has the flag
-(Nokogiri, leptris), `create_document`, `create` factories
+(Nokogiri, leptris); `base_uri:` is the document's base URI (model
+§Parsing — the facade records it on `Document#base_uri` and hands it
+to `set_document_base_uri` for engines that evaluate `base-uri()` /
+`document-uri()` against it; Nokogiri takes it as the parse-time
+URL), `create_document`, `create` factories
 (`create_native_element`, `create_native_text`, `create_native_cdata`,
 `create_native_comment`, `create_native_processing_instruction`,
 `create_native_declaration`, `create_native_doctype`,

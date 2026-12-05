@@ -9,7 +9,27 @@ module Moxml
     def initialize(native, context, adapter = nil, node_type = nil)
       super
       @has_xml_declaration = false
+      @base_uri = nil
       @retained_documents = nil
+    end
+
+    # The URI the document was parsed with (model §Parsing): nil when
+    # none. Assigning records the facade's answer and hands it to
+    # engines that carry the document URI natively — leptris evaluates
+    # base-uri() (xml:base-aware) and document-uri() against it;
+    # nokogiri takes a URL at parse time only.
+    def base_uri
+      @base_uri
+    end
+
+    def base_uri=(uri)
+      @base_uri = uri&.to_s
+      adapter.set_document_base_uri(@native, @base_uri) if @base_uri
+    end
+
+    # Nokogiri-compatible: Document#url is the document URI.
+    def url
+      base_uri
     end
 
     # leptris#1866: cross-document adoption lifetime anchor. An
