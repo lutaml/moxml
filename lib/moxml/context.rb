@@ -161,6 +161,9 @@ module Moxml
 
       # Parse with adapter, passing self (context) so adapter can use our config
       parsed_options = default_options.merge(options)
+      # libxml2 takes the document URL at parse only (no url= setter):
+      # the File-derived URI must ride the options like an explicit one.
+      parsed_options[:base_uri] = base_uri if base_uri
       doc = config.adapter.parse(xml_string, parsed_options, self)
       mark_namespaces_active!
 
