@@ -62,7 +62,15 @@ module Moxml
       # union-selector alternatives (#2266), and openContent suffix
       # through the schema-set face (#2267) - the lutaml-xsd expanded
       # suite's cta0001/open001 families.
-      MINIMUM_BINDING_VERSION = "1.9.458.0"
+      # Raised 1.9.458.0 -> 1.9.460.0 (2026-12-05, the engine 1.9.459
+      # wave): the CTA {test} data model isolated per XSD 1.1 §3.12.4
+      # with fn:root registered (#2277 - saxonData cta0017), document
+      # base/document URIs (#2278 - base-uri()/document-uri()), the
+      # strict close-tag QName check (#2282), the billion-laughs guard
+      # (#2281), and the parse/serialize perf train; 1.9.460 carries
+      # the big-endian word-store fix. The binding rides the strict
+      # fast path first with recover as the fallback (leptris-ruby#697).
+      MINIMUM_BINDING_VERSION = "1.9.460.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
