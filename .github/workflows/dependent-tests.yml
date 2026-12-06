@@ -20,6 +20,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only CI: the legs checkout the upstream and the dependent and
+# run their suites; nothing writes back (CodeQL actions/missing-workflow-permissions).
+permissions:
+  contents: read
+
 jobs:
   rake:
     uses: metanorma/ci/.github/workflows/dependent-rake.yml@main
