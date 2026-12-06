@@ -70,7 +70,16 @@ module Moxml
       # (#2281), and the parse/serialize perf train; 1.9.460 carries
       # the big-endian word-store fix. The binding rides the strict
       # fast path first with recover as the fallback (leptris-ruby#697).
-      MINIMUM_BINDING_VERSION = "1.9.460.0"
+      # Raised 1.9.460.0 -> 1.9.462.0 (2026-12-06, owner directive
+      # "update all floors"): the engine 1.9.461 QName release - one
+      # split rule for every name on both parse lanes (#2302/#2284),
+      # namespace-uri() on attributes through the owner element
+      # (#2303), named and positioned parse errors (#2293), the
+      # attribute-axis predicate leak closed (#2305), and the parse
+      # perf train (#2279); 1.9.462 converts byte order at every
+      # word/string store (the big-endian follow-up). No new exported
+      # symbols - no FFI attachment change.
+      MINIMUM_BINDING_VERSION = "1.9.462.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
