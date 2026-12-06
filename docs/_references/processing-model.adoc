@@ -143,8 +143,11 @@ Pins:: `spec/consistency/namespace_declarations_spec.rb`, `spec/consistency/xpat
   raises `Moxml::NamespaceError` (remove the declaration first, or
   declare on the element that should carry the new binding) — never a
   duplicate `xmlns` attribute, an ignored write, or a silent
-  replacement. An engine without a declaration-removal face (nokogiri,
-  libxml) answers `Moxml::NotImplementedError` for the removal.
+  replacement. A declaration made by a write is one exactly as a
+  declaration parsed with the document is — in resolution, in the
+  serialized form, and in removal. An engine without a
+  declaration-removal face (nokogiri, libxml) answers
+  `Moxml::NotImplementedError` for the removal.
 * A default declaration reaches the unprefixed elements already below
   the declaring element — the binding a node attached under it gets —
   and the lane's own XPath answers the same namespace; a descendant

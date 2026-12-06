@@ -538,6 +538,20 @@ module Moxml
           ::REXML::Attribute.new(prefix.to_s, uri, element)
         end
 
+        # REXML keys a default declaration made at runtime as "xmlns:"
+        # and one parsed with the document as "xmlns", the Attribute
+        # being named "xmlns" either way — a lookup by name finds only
+        # the parsed one, so the declaration is found by its shape and
+        # removed under its own key.
+        def remove_namespace_definition(element, prefix)
+          namespace_definitions(element).each do |attr|
+            next unless attr.name == (prefix || "xmlns").to_s
+
+            element.attributes.delete(attr.expanded_name)
+          end
+          nil
+        end
+
         # add a namespace prefix to the element name AND a namespace definition
         def set_namespace(element, ns)
           if ns.nil?

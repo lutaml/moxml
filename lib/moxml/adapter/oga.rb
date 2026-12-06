@@ -197,13 +197,29 @@ module Moxml
         end
 
         # The raw removal takes the declaration out of the tree, but Oga
-        # keeps the element's declarations in a hash of its own,
-        # registered at parse (keyed "xmlns" for the default) and
-        # served from a cache: the registration goes with the attribute
-        # (#653).
+        # keeps the element's declarations in a hash of its own and
+        # serves it from a cache: the registration goes with the
+        # attribute (#653). Both are matched by what they ARE — a name
+        # in the xmlns namespace — because Oga's prefixed lookup
+        # resolves "xmlns:" through the registered namespaces and
+        # misses a declaration made at runtime; a parsed default is
+        # registered under "xmlns", a runtime one under nil.
         def remove_namespace_definition(element, prefix)
-          remove_attribute(element, [::Oga::XML::Element::XMLNS_PREFIX, prefix].compact.join(":"))
-          element.namespaces.delete(prefix || ::Oga::XML::Element::XMLNS_PREFIX)
+          xmlns = ::Oga::XML::Element::XMLNS_PREFIX
+          attr = element.attributes.find do |candidate|
+            if prefix
+              candidate.name == prefix.to_s && candidate.namespace_name == xmlns
+            else
+              candidate.name == xmlns && candidate.namespace_name.nil?
+            end
+          end
+          element.attributes.delete(attr) if attr
+          if prefix
+            element.namespaces.delete(prefix)
+          else
+            element.namespaces.delete(xmlns)
+            element.namespaces.delete(nil)
+          end
           element.flush_namespaces_cache
           nil
         end
