@@ -287,23 +287,44 @@ module Moxml
       self
     end
 
+    # Declare +prefix+ (nil = the default namespace) as +uri+ on THIS
+    # element — the one primitive behind the Builder's xmlns: keys,
+    # the attribute face (element["xmlns"] / element["xmlns:p"]) and
+    # default_namespace= (model §Names and namespaces).
+    #
+    # An element declares a prefix at most once: declaring the URI it
+    # already declares is a no-op, and a different URI over an existing
+    # declaration raises Moxml::NamespaceError. XML has no second
+    # declaration of one prefix on an element, and no engine offers a
+    # safe in-place rebind — the lanes used to answer four ways
+    # (a duplicate xmlns attribute on leptris/oga/rexml, an ignored
+    # write on nokogiri, a silent replacement on ox; #653). Remove the
+    # declaration first (#remove_namespace), or declare on the element
+    # that should carry the new binding.
+    #
+    # @return [self]
     def add_namespace(prefix, uri)
-      adapter.create_namespace(@native, prefix, uri,
-                               namespace_validation_mode: context.config.namespace_validation_mode)
-      context.mark_namespaces_active!
+      declare_namespace(prefix, uri)
       invalidate_namespace_cache!
       self
-    rescue ValidationError => e
-      # Re-raise as NamespaceError, provide attributes for error context
-      # but the to_s will only add details if provided
-      raise Moxml::NamespaceError.new(
-        e.message,
-        prefix: prefix,
-        uri: uri,
-        element: self,
-      )
     end
     alias add_namespace_definition add_namespace
+
+    # Remove THIS element's declaration of +prefix+ (nil = the default
+    # namespace); nothing happens when it declares no such prefix.
+    # Nodes bound through the declaration resolve as their engine then
+    # sees scope. Engines without a declaration-removal face raise
+    # Moxml::NotImplementedError (nokogiri, libxml — #653).
+    #
+    # @return [self]
+    def remove_namespace(prefix)
+      prefix = nil if prefix.to_s.empty?
+      return self unless declared_namespace(prefix)
+
+      adapter.remove_namespace_definition(@native, prefix)
+      invalidate_namespace_cache!
+      self
+    end
 
     # it's NOT the same as namespaces.first
     # Per-read namespace resolution pays an FFI fetch plus a wrapper
@@ -324,11 +345,8 @@ module Moxml
     # and add the namespace to the list of namespace definitions
     def namespace=(ns_or_hash)
       if ns_or_hash.is_a?(Hash)
-        adapter.set_namespace(
-          @native,
-          adapter.create_namespace(@native, *ns_or_hash.to_a.first,
-                                   namespace_validation_mode: context.config.namespace_validation_mode),
-        )
+        prefix, uri = ns_or_hash.to_a.first
+        adapter.set_namespace(@native, declare_namespace(prefix, uri))
       else
         adapter.set_namespace(@native, ns_or_hash&.native)
       end
@@ -338,9 +356,9 @@ module Moxml
     # Nokogiri-compatible: bind the element to +uri+ as its DEFAULT
     # namespace — the name drops any prefix and the declaration lands
     # on this element. Children keep their own bindings. Skip when an
-    # identical default namespace is already in scope: declaring again
-    # serializes a duplicate xmlns attribute. (add_namespace is the
-    # primitive: namespace=({nil => uri}) declares twice on leptris.)
+    # identical default namespace is already in scope: the element
+    # would carry a redundant declaration below the one already
+    # binding it.
     def default_namespace=(uri)
       self.name = name.split(":", 2)[-1] if name.to_s.include?(":")
       return if namespace_prefix.to_s.empty? && namespace_uri.to_s == uri.to_s
@@ -562,6 +580,48 @@ module Moxml
       @namespace_definitions = nil
       @in_scope_namespaces = nil
       context.bump_namespace_scope_generation
+    end
+
+    private
+
+    # The one declaration rule (see #add_namespace). Answers the native
+    # of the declaration in effect afterwards: the existing one on the
+    # no-op path, the fresh one otherwise.
+    def declare_namespace(prefix, uri)
+      prefix = nil if prefix.to_s.empty?
+      uri = uri.to_s
+      if (current = declared_namespace(prefix)) && current.uri != uri
+        raise Moxml::NamespaceError.new(
+          "already declares #{prefix ? "prefix #{prefix.inspect}" : 'the default namespace'} " \
+          "as #{current.uri.inspect}; remove the declaration to rebind it as #{uri.inspect}",
+          prefix: prefix,
+          uri: uri,
+          element: self,
+        )
+      end
+      return current.native if current
+
+      # Marked BEFORE the creation: the caller's invalidation bumps the
+      # scope generation only while scopes are active, and this write's
+      # bump must fan out to every wrapper's memoized scope reads.
+      context.mark_namespaces_active!
+      adapter.create_namespace(@native, prefix, uri,
+                               namespace_validation_mode: context.config.namespace_validation_mode)
+    rescue ValidationError => e
+      # Re-raise as NamespaceError, provide attributes for error context
+      # but the to_s will only add details if provided
+      raise Moxml::NamespaceError.new(e.message, prefix: prefix, uri: uri, element: self)
+    end
+
+    # This element's OWN declaration of +prefix+ (nil = the default
+    # namespace) as a Namespace wrapper, or nil. Read off the adapter,
+    # not the memo: the declaration memo lags this very write.
+    def declared_namespace(prefix)
+      adapter.namespace_definitions(@native).each do |native|
+        wrapper = owned_namespace(native)
+        return wrapper if wrapper.prefix.to_s == prefix.to_s
+      end
+      nil
     end
   end
 

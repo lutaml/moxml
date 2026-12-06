@@ -16,7 +16,9 @@ module Moxml
   #   prefixes are bound to the same URI.
   # - "xml" is prebound to the XML namespace URI; it never needs a
   #   declaration (Namespaces 1.0 §4).
-  # - "xmlns"/"xmlns:*" are declarations, not attributes: never match.
+  # - "xmlns"/"xmlns:*" are declarations, not attributes: a read never
+  #   matches them; a write or removal through this face is the
+  #   declaration's own (Element#add_namespace / #remove_namespace).
   # - An undeclared prefix names nothing: nil. No silent prefix-string
   #   or bare-name fallback.
   #
@@ -80,12 +82,24 @@ module Moxml
         .find { |candidate| candidate.prefix == prefix }&.uri
     end
 
+    # "xmlns" / "xmlns:prefix" — exactly those two shapes. An attribute
+    # merely starting with the letters ("xmlns:url") is an attribute.
+    def declaration_name?(name)
+      name == "xmlns" || name.start_with?("xmlns:")
+    end
+
+    # The prefix a declaration name declares: nil for the default.
+    def declaration_prefix(name)
+      name == "xmlns" ? nil : name.delete_prefix("xmlns:")
+    end
+
     # Assign a value to the attribute named by XML-correct resolution,
     # mirroring #resolve:
     #
     # - "xmlns"/"xmlns:*" are namespace declarations, not attributes:
-    #   delegated verbatim to the adapter (declaration creation is
-    #   adapter territory).
+    #   the write declares the prefix on the element (the one
+    #   declaration rule — a no-op for the URI already declared, a
+    #   named error over a different one).
     # - A bare name replaces the no-namespace attribute only — a
     #   namespaced attribute sharing the local name is left alone.
     # - A prefixed name replaces by expanded name: assigning p:x
@@ -103,20 +117,18 @@ module Moxml
     # @return [String] the assigned value
     def assign(element, name, value)
       name = name.to_s
-      adapter = element.adapter
-      # One probe covers both spellings ("xmlns" and "xmlns:*"); a
-      # plain attribute literally starting with "xmlns" would only
-      # over-invalidate (global bump instead of local) — a no-op
-      # for correctness.
-      if name.start_with?("xmlns")
-        # Introducing (or rewriting) a namespace declaration: mark the
-        # context BEFORE the invalidation, so this write's generation
-        # bump fans out to every wrapper's memoized scope reads.
-        element.context.mark_namespaces_active!
-        adapter.set_attribute(element.native, name, value)
+      # "xmlns" and "xmlns:p" are declarations, not attributes: the
+      # write declares the prefix through the one declaration rule
+      # (Element#add_namespace) — never a raw attribute the engine may
+      # duplicate, ignore, or store as a look-alike (#653).
+      if declaration_name?(name)
+        value = value.to_s
+        element.add_namespace(declaration_prefix(name), value)
         element.invalidate_attribute_cache!
         return value
       end
+
+      adapter = element.adapter
 
       # Fast path: every adapter's set_attribute writes by qualified
       # name, and XML cannot namespace an unprefixed attribute — so
@@ -159,12 +171,15 @@ module Moxml
     # @return [Moxml::Attribute, nil] the removed attribute
     def remove(element, name)
       name = name.to_s
-      adapter = element.adapter
-      if name.start_with?("xmlns")
-        adapter.remove_attribute(element.native, name)
+      # A declaration is not an attribute: nothing attribute-shaped is
+      # handed back; the declaration itself goes (#653).
+      if declaration_name?(name)
+        element.remove_namespace(declaration_prefix(name))
         element.invalidate_attribute_cache!
         return nil
       end
+
+      adapter = element.adapter
 
       attr = resolve(element, name)
       attr ||= resolve_unique_local(element, name) unless name.include?(":")

@@ -1019,6 +1019,18 @@ module Moxml
           ns
         end
 
+        # libxml-ruby exposes readers only on XML::Namespace — no
+        # removal face; a named error where the raw attribute removal
+        # used to leave the declaration in place (#653).
+        def remove_namespace_definition(_element, prefix)
+          raise Moxml::NotImplementedError.new(
+            "removing the declaration of #{prefix ? "prefix #{prefix.inspect}" : 'the default namespace'} " \
+            "is not supported by the libxml adapter",
+            feature: "remove_namespace_definition",
+            adapter: name,
+          )
+        end
+
         def set_namespace(element, ns)
           native_elem = unpatch_node(element)
           return element unless native_elem

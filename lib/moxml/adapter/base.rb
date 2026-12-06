@@ -500,6 +500,19 @@ namespace_validation_mode: :strict)
           create_native_namespace(element, prefix, uri)
         end
 
+        # Remove the element's own declaration of +prefix+ (nil = the
+        # default namespace; the wrapper has checked it is declared).
+        # The default is the raw removal of the declaration's spelling:
+        # engines that keep declarations among the attributes (rexml,
+        # ox) remove them that way. An engine with a declaration face
+        # or registry of its own overrides (leptris, oga); one with no
+        # removal at all raises Moxml::NotImplementedError (nokogiri,
+        # libxml) — never a silent no-op (#653).
+        def remove_namespace_definition(element, prefix)
+          remove_attribute(element, prefix ? "xmlns:#{prefix}" : "xmlns")
+          nil
+        end
+
         def create_entity_reference(name, owner_doc = nil)
           validate_entity_reference_name(name)
           create_native_entity_reference(name, owner_doc)

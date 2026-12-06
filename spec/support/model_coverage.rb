@@ -24,6 +24,16 @@ module ModelCoverage
       section: "Names and namespaces",
       pin: "spec/consistency/xpath_idioms_spec.rb",
     },
+    "namespace declaration writes" => {
+      section: "Names and namespaces",
+      pin: "spec/consistency/namespace_declarations_spec.rb",
+    },
+    "namespace declaration removal" => {
+      section: "Names and namespaces",
+      pin: "spec/consistency/namespace_declarations_spec.rb",
+      loud: { nokogiri: "Moxml::NotImplementedError",
+              libxml: "Moxml::NotImplementedError" },
+    },
     "attribute access" => {
       section: "Access semantics",
       pin: "spec/moxml/attribute_resolver_spec.rb",

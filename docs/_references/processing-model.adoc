@@ -108,7 +108,7 @@ Pins:: `spec/consistency/adapter_parity_spec.rb`, `spec/consistency/xpath_idioms
 
 === Names and namespaces
 
-Pins:: `spec/consistency/xpath_idioms_spec.rb`
+Pins:: `spec/consistency/namespace_declarations_spec.rb`, `spec/consistency/xpath_idioms_spec.rb`
 
 * Names are **expanded names**: a name test matches by namespace *URI*,
   never by prefix spelling.
@@ -132,6 +132,19 @@ Pins:: `spec/consistency/xpath_idioms_spec.rb`
   deduplicated or re-ordered keeps the wrappers, never their natives.
   A namespace node's `name()` is its prefix, its string-value its URI,
   and its `namespace-uri()` the empty string.
+* Namespace declarations are not attributes. `xmlns` and `xmlns:*` are
+  declarations: a read through the attribute face answers `nil`, and
+  the attribute listings omit them. A write — `element["xmlns"] = uri`,
+  `element["xmlns:p"] = uri`, or `add_namespace` — declares the prefix
+  on that element, so children and prefixed names resolve against it,
+  and `remove_attribute` of such a name removes the declaration. An
+  element declares a prefix **at most once**: declaring the URI already
+  declared is a no-op, and a different URI over an existing declaration
+  raises `Moxml::NamespaceError` (remove the declaration first, or
+  declare on the element that should carry the new binding) — never a
+  duplicate `xmlns` attribute, an ignored write, or a silent
+  replacement. An engine without a declaration-removal face (nokogiri,
+  libxml) answers `Moxml::NotImplementedError` for the removal.
 * The `namespace::` axis, and any expression evaluated with an
   attribute or namespace node as the context node, run on the
   reference engine on every adapter: the native lanes either lack the
@@ -159,7 +172,10 @@ values are entity-restored when the document bears markers.
 `attribute_pairs` is the read-only listing ([name, value] pairs,
 document order, duplicates included). `remove_attribute` returns the
 removed attribute or nil — including for namespace-prefixed targets
-with an unambiguous local name.
+with an unambiguous local name. A namespace-declaration name (`xmlns`,
+`xmlns:p`) is not an attribute: the read answers nil, the write
+declares, and the removal takes the declaration away and answers nil
+(§Names and namespaces).
 
 `remove`/mutation returns:: Mutators return the contract object
 (removed node, new node) — never a silent no-op self.

@@ -418,6 +418,19 @@ module Moxml
           element.add_namespace_definition(prefix, uri)
         end
 
+        # libxml2 exposes no declaration removal through Nokogiri (no
+        # public face on Node or Namespace) — a named error, where the
+        # raw attribute removal used to answer nil and leave the
+        # declaration in place (#653).
+        def remove_namespace_definition(_element, prefix)
+          raise Moxml::NotImplementedError.new(
+            "removing the declaration of #{prefix ? "prefix #{prefix.inspect}" : 'the default namespace'} " \
+            "is not supported by the nokogiri adapter",
+            feature: "remove_namespace_definition",
+            adapter: name,
+          )
+        end
+
         def node_type(node)
           case node
           when ::Nokogiri::XML::Element then :element
