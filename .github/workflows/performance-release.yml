@@ -44,6 +44,10 @@ jobs:
           # main moves between the release and this report. A manual
           # dispatch may pin any tree (backfills).
           ref: ${{ inputs.ref || github.event.workflow_run.head_sha || 'main' }}
+          # The ref is caller-supplied and this job's token writes
+          # releases: the measured tree must not inherit it in the
+          # git config (the notes step takes GH_TOKEN explicitly).
+          persist-credentials: false
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
