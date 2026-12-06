@@ -25,11 +25,14 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
 
+# Read-only by default: the job that executes the measured tree never
+# holds the release-writing token. Only `annotate` widens, and it
+# checks nothing out (CodeQL actions/untrusted-checkout).
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  report:
+  measure:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.conclusion == 'success'
@@ -42,14 +45,10 @@ jobs:
           # An automatic run measures main - the tree the release just
           # landed on (the bump PR's merge). A manual dispatch may pin
           # any tree (backfills). The triggering run's head SHA is NOT
-          # checked out: a workflow_run head can sit on any branch, and
-          # this job both executes the measured tree and writes release
-          # notes (CodeQL actions/untrusted-checkout).
+          # checked out: a workflow_run head can sit on any branch.
           ref: ${{ inputs.ref || 'main' }}
-          # A dispatch-pinned ref is caller-supplied and this job's
-          # token writes releases: the measured tree must not inherit
-          # it in the git config (the notes step takes GH_TOKEN
-          # explicitly).
+          # The ref is caller-supplied: the measured tree must not
+          # inherit a credential in the git config.
           persist-credentials: false
 
       - name: Set up Ruby
@@ -97,9 +96,37 @@ jobs:
             benchmark/README.md
           if-no-files-found: ignore
 
+      # The one file the notes need, on its own: the privileged job
+      # takes it from here instead of from the measured tree.
+      - name: Upload the notes section
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoreboard-section-${{ github.event.workflow_run.id || 'dispatch' }}
+          path: /tmp/section.md
+          if-no-files-found: error
+
+  annotate:
+    needs: measure
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the notes section
+        uses: actions/download-artifact@v4
+        with:
+          name: scoreboard-section-${{ github.event.workflow_run.id || 'dispatch' }}
+          path: ${{ runner.temp }}/scoreboard
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: false
+
       - name: Append the scoreboard to the release notes of the measured version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SECTION: ${{ runner.temp }}/scoreboard/section.md
         run: |
           # The notes target is the release created by the triggering
           # run — NOT "latest" (a rerun of an old run would mis-aim)
@@ -118,7 +145,7 @@ jobs:
           gh release view "$TAG" --json body --jq .body > /tmp/body.md
           ruby -e '
             body = File.read("/tmp/body.md")
-            section = File.read("/tmp/section.md")
+            section = File.read(ENV.fetch("SECTION"))
             block = "<!-- PERFORMANCE:BEGIN -->\n#{section}" \
                     "<!-- PERFORMANCE:END -->"
             if body.include?("<!-- PERFORMANCE:BEGIN -->")
