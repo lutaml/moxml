@@ -1148,7 +1148,18 @@ element.add_namespace('dc', 'http://purl.org/dc/elements/1.1/')
 
 # Create element in namespace
 title = doc.create_element('dc:title')
+
+# Declare the default namespace — "xmlns" names are declarations
+element['xmlns'] = 'http://example.org/library'
 ----
+
+An element declares a prefix once, on every adapter: declaring the URI
+it already declares is a no-op, and a different URI over an existing
+declaration raises `Moxml::NamespaceError` — remove the declaration
+first (`element.remove_namespace(prefix)`) or declare on the element
+that should carry the new binding. Removal is a named
+`Moxml::NotImplementedError` on the adapters whose engine has no
+removal face (nokogiri, libxml).
 
 For complete documentation on XPath querying, namespace handling, and accessing native implementations, see link:docs/_guides/advanced-features.adoc[Advanced Features Guide].
 

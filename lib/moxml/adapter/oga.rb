@@ -196,6 +196,18 @@ module Moxml
           ::Oga::XML::Namespace.new(name: prefix, uri: uri)
         end
 
+        # The raw removal takes the declaration out of the tree, but Oga
+        # keeps the element's declarations in a hash of its own,
+        # registered at parse (keyed "xmlns" for the default) and
+        # served from a cache: the registration goes with the attribute
+        # (#653).
+        def remove_namespace_definition(element, prefix)
+          remove_attribute(element, [::Oga::XML::Element::XMLNS_PREFIX, prefix].compact.join(":"))
+          element.namespaces.delete(prefix || ::Oga::XML::Element::XMLNS_PREFIX)
+          element.flush_namespaces_cache
+          nil
+        end
+
         def set_namespace(element, ns_or_string)
           if ns_or_string.nil?
             element.namespace_name = nil

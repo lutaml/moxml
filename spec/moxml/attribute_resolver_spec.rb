@@ -67,9 +67,40 @@ RSpec.describe Moxml::AttributeResolver do
   end
 
   describe ".assign" do
-    it "delegates xmlns declarations to the adapter" do
+    def declarations
+      element.namespace_definitions.map { |ns| [ns.prefix, ns.uri] }
+    end
+
+    it "declares xmlns names through the declaration face (#653)" do
       described_class.assign(element, "xmlns:r", "http://r.org")
-      expect(doc.to_xml).to include('xmlns:r="http://r.org"')
+      described_class.assign(element, "xmlns", "http://d.org")
+
+      expect(doc.to_xml).to include('xmlns:r="http://r.org"', 'xmlns="http://d.org"')
+      expect(declarations).to include(["r", "http://r.org"], [nil, "http://d.org"])
+      expect(element["xmlns:r"]).to be_nil
+    end
+
+    it "answers the assigned declaration value" do
+      expect(described_class.assign(element, "xmlns:r", "http://r.org")).to eq("http://r.org")
+    end
+
+    it "treats a rewrite with the declared URI as a no-op" do
+      described_class.assign(element, "xmlns:r", "http://r.org")
+      described_class.assign(element, "xmlns:r", "http://r.org")
+
+      expect(doc.to_xml.scan('xmlns:r="http://r.org"').size).to eq(1)
+    end
+
+    it "names a different URI over a declared prefix" do
+      described_class.assign(element, "xmlns:r", "http://r.org")
+
+      expect { described_class.assign(element, "xmlns:r", "http://other.org") }
+        .to raise_error(Moxml::NamespaceError) do |error|
+          expect(error.prefix).to eq("r")
+          expect(error.uri).to eq("http://other.org")
+          expect(error.element).to equal(element)
+        end
+      expect(declarations).to include(["r", "http://r.org"])
     end
 
     it "replaces the matching attribute in place" do
@@ -97,6 +128,10 @@ RSpec.describe Moxml::AttributeResolver do
 
     it "returns nil when nothing matches" do
       expect(described_class.remove(element, "z:type")).to be_nil
+    end
+
+    it "answers nil for a declaration name the element does not declare" do
+      expect(described_class.remove(element, "xmlns:zz")).to be_nil
     end
   end
 

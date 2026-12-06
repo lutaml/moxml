@@ -254,8 +254,11 @@ Elements are the primary structural nodes with tag names, attributes, and childr
 | ✅ Yes
 
 | `#add_namespace(prefix, uri)`
-| Adds a namespace definition
+| Declares the prefix on the element — once: the URI already declared is a no-op, a different URI raises `Moxml::NamespaceError`
 | ✅ Yes
+| `#remove_namespace(prefix)`
+| Removes the element's declaration of the prefix; a named `Moxml::NotImplementedError` where the engine has no removal face
+| ✅ Yes (nokogiri, libxml: error)
 |===
 
 ==== Attribute Methods

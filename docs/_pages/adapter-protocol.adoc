@@ -54,11 +54,20 @@ Attributes::
 `Moxml::AttributeResolver` — expanded-name resolution lives above the
 adapter), `set_attribute_value`, `remove_attribute`,
 `patch_node`/`unpatch_node` for engines needing wrapper natives
-(libxml, ox).
+(libxml, ox). A namespace-declaration name (`xmlns`, `xmlns:p`) never
+reaches these: the resolver routes it to the declaration faces below
+(#653).
 
 Namespaces::
 `namespace`, `namespace_definitions` (the element's own declarations),
-`in_scope_namespaces`, `set_namespace`, `remove_namespace`.
+`in_scope_namespaces`, `create_namespace` / `create_native_namespace`
+(declaration — the wrapper applies the one-declaration rule first: the
+URI already declared is a no-op, a different URI is a named error),
+`set_namespace`, `remove_namespace_definition` (the declaration's
+removal; the base takes the raw attribute spelling for engines that
+keep declarations among attributes — rexml, ox — leptris and oga have
+faces of their own, and nokogiri and libxml have none and raise
+`Moxml::NotImplementedError`).
 
 Mutation::
 `add_child`, `add_next_sibling`, `add_previous_sibling`, `remove`,

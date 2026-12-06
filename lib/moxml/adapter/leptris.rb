@@ -2347,6 +2347,16 @@ module Moxml
           element.add_namespace_definition(prefix, uri)
         end
 
+        # The engine's declaration face (present on the binding floor,
+        # 1.9.462.0); the raw attribute removal raises "Not found"
+        # here — a declaration was never an attribute on this lane
+        # (#653).
+        def remove_namespace_definition(element, prefix)
+          element = to_binding(element) if NATIVE_READ_LAYER
+          element.remove_namespace_definition(prefix)
+          nil
+        end
+
         def set_namespace(node, namespace)
           node = to_binding(node) if NATIVE_READ_LAYER
           if node.is_a?(::Leptris::XML::Attr) || node.is_a?(SnapshotAttribute)
