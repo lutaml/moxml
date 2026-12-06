@@ -39,14 +39,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # Pin to the exact tree the release run published, so the
-          # measured scoreboard describes the released code even when
-          # main moves between the release and this report. A manual
-          # dispatch may pin any tree (backfills).
-          ref: ${{ inputs.ref || github.event.workflow_run.head_sha || 'main' }}
-          # The ref is caller-supplied and this job's token writes
-          # releases: the measured tree must not inherit it in the
-          # git config (the notes step takes GH_TOKEN explicitly).
+          # An automatic run measures main - the tree the release just
+          # landed on (the bump PR's merge). A manual dispatch may pin
+          # any tree (backfills). The triggering run's head SHA is NOT
+          # checked out: a workflow_run head can sit on any branch, and
+          # this job both executes the measured tree and writes release
+          # notes (CodeQL actions/untrusted-checkout).
+          ref: ${{ inputs.ref || 'main' }}
+          # A dispatch-pinned ref is caller-supplied and this job's
+          # token writes releases: the measured tree must not inherit
+          # it in the git config (the notes step takes GH_TOKEN
+          # explicitly).
           persist-credentials: false
 
       - name: Set up Ruby
