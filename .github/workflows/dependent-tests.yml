@@ -24,13 +24,7 @@ jobs:
   rake:
     uses: metanorma/ci/.github/workflows/dependent-rake.yml@main
     with:
-      # rhoella 0.3.1's Rust core is never handed the package location
-      # the Ruby runtime resolves (Gem.loaded_specs, the load path), so
-      # every CLDR surface dies at load with "no CLDR data package
-      # found" — on main's own control run. The documented engine switch
-      # keeps the legs on the reference engine; drop it once the core
-      # resolves the installed package itself.
-      command: RHOELLA_ENGINE=ruby bundle exec rspec
+      command: bundle exec rspec
       # metanorma-ietf needs xml2rfc; metanorma-standoc needs
       # ghostscript. Both are harmless for the other consumers.
       setup-tools: xml2rfc,ghostscript
