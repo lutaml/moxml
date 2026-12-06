@@ -3,19 +3,19 @@ name: performance-release
 # Every release re-measures the scoreboard and appends the table to
 # the release notes (TODO.sota/04). Triggered by the release
 # workflow's completion; idempotent — a re-run replaces the marked
-# section instead of stacking it. Manual dispatch can backfill any
-# release: `ref` pins the measured tree, `tag` pins the notes
-# target (both default to the automatic release-run behavior).
+# section instead of stacking it. A backfill dispatches ON the tree to
+# measure (`gh workflow run performance-release.yml --ref vX.Y.Z`),
+# with `tag` naming the release whose notes receive the section; both
+# default to the automatic release-run behavior. The measured tree is
+# the event's own ref - never a separately supplied one, which would
+# run caller-pinned code in a job that saves caches (CodeQL
+# actions/cache-poisoning, actions/untrusted-checkout).
 on:
   workflow_run:
     workflows: ["release"]
     types: [completed]
   workflow_dispatch:
     inputs:
-      ref:
-        description: "Tree to measure (branch/tag/SHA); default: the released tree"
-        required: false
-        type: string
       tag:
         description: "Release whose notes receive the section; default: the triggering release"
         required: false
@@ -42,13 +42,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # An automatic run measures main - the tree the release just
-          # landed on (the bump PR's merge). A manual dispatch may pin
-          # any tree (backfills). The triggering run's head SHA is NOT
-          # checked out: a workflow_run head can sit on any branch.
-          ref: ${{ inputs.ref || 'main' }}
-          # The ref is caller-supplied: the measured tree must not
-          # inherit a credential in the git config.
+          # The event's own ref: main after a release run (the tree the
+          # bump PR's merge landed), or the tag a backfill dispatched
+          # on. The triggering run's head SHA is NOT checked out: a
+          # workflow_run head can sit on any branch.
+          # No credential is inherited in the git config of the
+          # measured tree.
           persist-credentials: false
 
       - name: Set up Ruby
@@ -130,16 +129,21 @@ jobs:
           # working tree, so it is named.
           GH_REPO: ${{ github.repository }}
           SECTION: ${{ runner.temp }}/scoreboard/section.md
+          TAG_INPUT: ${{ inputs.tag }}
+          TRIGGERED_AT: ${{ github.event.workflow_run.created_at }}
         run: |
-          # The notes target is the release created by the triggering
-          # run — NOT "latest" (a rerun of an old run would mis-aim)
-          # and NOT the gemspec at the pinned tree (the checkout is
-          # the pre-bump tree; the bump lands on main during the
-          # release run itself). A manual dispatch may pin the tag
-          # directly (backfills).
-          TAG="${{ inputs.tag }}"
+          # The notes target, in order: the dispatch's `tag`; the tag a
+          # backfill was dispatched on; else the release the triggering
+          # run created — NOT "latest" (a rerun of an old run would
+          # mis-aim) and NOT the measured tree's gemspec (a release run
+          # measures the tree before its bump lands).
+          TAG="${TAG_INPUT}"
+          if [ -z "$TAG" ] && [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$GITHUB_REF_NAME" in
+              v*) TAG="$GITHUB_REF_NAME" ;;
+            esac
+          fi
           if [ -z "$TAG" ]; then
-            TRIGGERED_AT="${{ github.event.workflow_run.created_at }}"
             TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
               --jq "map(select(.created_at >= \"${TRIGGERED_AT}\")) | sort_by(.created_at) | last | .tag_name")
             TAG=${TAG:-$(gh release view --json tagName --jq .tagName)}
