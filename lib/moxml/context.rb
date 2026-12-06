@@ -25,12 +25,15 @@ module Moxml
          Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.0")))
     attr_reader :config
 
-    def initialize(adapter = nil)
+    def initialize(adapter = nil, parent: nil)
       Adapter.warn_deprecated!(adapter) if adapter && !adapter.is_a?(Config)
       # A Config instance is accepted as-is (moxml#523): the probe
       # builds a fully-specified Config so selection is never
       # re-entered through Config.default.
       @config = adapter.is_a?(Config) ? adapter : Config.new(adapter)
+      # The context a document-scoped one was derived from (#for_document):
+      # its entity registry is answered instead of a fresh build.
+      @parent = parent
       # Bumped on any namespace-scope mutation; Element scope caches
       # compare against it so every wrapper sees changes without
       # needing wrapper identity.
@@ -39,11 +42,14 @@ module Moxml
       # the same wrapper instead of allocating a fresh one per
       # access. Keyed by object identity; re-keyed by
       # Node#refresh_native! when an adapter swaps a native.
-      # WeakMap where available: entries die with their native —
+      # WeakMap where safe: entries die with their native —
       # parse-and-drop workloads release wrappers, natives, and (via
       # the binding's finalizer) the C subtrees, instead of pinning
       # up to the old 65,536 wholesale-clear valve which also
-      # destroyed identity for live wrappers when it fired.
+      # destroyed identity for live wrappers when it fired. On the
+      # strong engines each entry pins its native and the native's
+      # whole document for this context's lifetime: a long-lived
+      # context scopes (#for_document) or releases (#release) — #648.
       @wrappers = WEAK_WRAPPERS ? ObjectSpace::WeakMap.new : {}.compare_by_identity
       # Static per context (the registry flavor never changes).
       @wrappers_strong = !WEAK_WRAPPERS
@@ -83,6 +89,35 @@ module Moxml
       else
         @wrappers.delete(native)
       end
+    end
+
+    # Lets the registry go (#648): the context forgets every wrapper
+    # it tracked. On the strong engines each entry pinned its native
+    # and, through it, the native's whole document; after a release
+    # the tree is collected once no wrapper references it. Wrappers
+    # already handed out stay valid — each carries its native and
+    # this context — and the context keeps minting as before. What a
+    # release gives up is identity: a native wrapped again afterwards
+    # may be a distinct wrapper, which the model never ruled out
+    # (§Object model, Identity). Release between documents, or once a
+    # consumer is done with the trees it bridged through this context.
+    def release
+      # WeakMap has no clear; a fresh table leaves the old entries to
+      # die with their natives as usual.
+      @wrappers = WEAK_WRAPPERS ? ObjectSpace::WeakMap.new : @wrappers.clear
+      self
+    end
+
+    # A context for ONE document (#648): this context's configuration
+    # — adapter, entity registry — under a wrapper registry of its
+    # own. Hold it with the document it serves and nothing else: the
+    # registry, its wrappers and (through the binding's finalizer)
+    # the native tree are then collected together when the document
+    # is dropped, where a long-lived context would have pinned them
+    # for the process on the strong engines. Costs no configuration:
+    # the parent's is shared, not rebuilt.
+    def for_document
+      self.class.new(config, parent: self)
     end
 
     # Children-memo generation: bumped by every tree mutation so
@@ -125,7 +160,7 @@ module Moxml
     end
 
     def entity_registry
-      @entity_registry ||= build_entity_registry
+      @entity_registry ||= @parent ? @parent.entity_registry : build_entity_registry
     end
 
     def create_document(native_doc = nil)

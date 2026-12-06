@@ -82,4 +82,92 @@ RSpec.describe Moxml::Context do
       expect(context.wrapper_for(replacement.native)).to equal(refreshed)
     end
   end
+
+  describe "#release" do
+    it "forgets the registry's wrappers while they keep answering" do
+      doc = context.parse("<root><a/></root>")
+      node = doc.xpath("//a").first
+      native = Object.new
+      token = Object.new
+      context.register_wrapper(native, token)
+      expect(context.wrapper_for(native)).to equal(token)
+
+      expect(context.release).to equal(context)
+
+      expect(context.wrapper_for(native)).to be_nil
+      expect(node.name).to eq("a")
+      expect(node.xpath("..").first.name).to eq("root")
+      expect(node.document.to_xml).to include("<a>")
+    end
+  end
+
+  describe "#for_document" do
+    it "shares the configuration and the entity registry under a registry of its own" do
+      scoped = context.for_document
+
+      expect(scoped).not_to equal(context)
+      expect(scoped.config).to equal(context.config)
+      expect(scoped.entity_registry).to equal(context.entity_registry)
+
+      doc = scoped.parse("<root><a/></root>")
+      expect(doc.context).to equal(scoped)
+      expect(doc.xpath("//a").first.context).to equal(scoped)
+
+      native = Object.new
+      scoped.register_wrapper(native, native)
+      expect(scoped.wrapper_for(native)).to equal(native)
+      expect(context.wrapper_for(native)).to be_nil
+    end
+  end
+
+  # #648: on the strong-registry engines (CRuby < 3.4 and >= 4.0) a
+  # registered wrapper pins its native, and the native its whole
+  # document, for the context's lifetime; the weak registry's entries
+  # die with their natives. Both lanes must let a dropped tree go.
+  describe "registry retention" do
+    let(:payload_class) { Class.new { attr_accessor :native } }
+
+    def live_payloads
+      ObjectSpace.each_object(payload_class).count
+    end
+
+    def collect
+      10.times { GC.start(full_mark: true, immediate_sweep: true) }
+    end
+
+    before do
+      skip "no ObjectSpace on this engine" unless defined?(ObjectSpace.each_object)
+    end
+
+    it "lets a registered native go once the context releases it" do
+      register_pair(context)
+      collect
+      # The weak registry drops the entry with its native; the strong
+      # one holds the pair until the context lets go.
+      expect(live_payloads).to eq(Moxml::Context::WEAK_WRAPPERS ? 0 : 2)
+
+      context.release
+      collect
+      expect(live_payloads).to eq(0)
+    end
+
+    it "collects a document-scoped context's wrappers with the context" do
+      register_pair(context.for_document)
+      collect
+
+      expect(live_payloads).to eq(0)
+    end
+
+    private
+
+    # Built in its own frame so no stale stack slot keeps the pair
+    # alive past the return.
+    def register_pair(target)
+      native = payload_class.new
+      wrapper = payload_class.new
+      wrapper.native = native
+      target.register_wrapper(native, wrapper)
+      nil
+    end
+  end
 end
