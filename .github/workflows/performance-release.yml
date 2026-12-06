@@ -126,6 +126,9 @@ jobs:
       - name: Append the scoreboard to the release notes of the measured version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # No checkout here: gh cannot infer the repository from a
+          # working tree, so it is named.
+          GH_REPO: ${{ github.repository }}
           SECTION: ${{ runner.temp }}/scoreboard/section.md
         run: |
           # The notes target is the release created by the triggering
