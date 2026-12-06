@@ -605,8 +605,15 @@ module Moxml
       # scope generation only while scopes are active, and this write's
       # bump must fan out to every wrapper's memoized scope reads.
       context.mark_namespaces_active!
-      adapter.create_namespace(@native, prefix, uri,
-                               namespace_validation_mode: context.config.namespace_validation_mode)
+      created = adapter.create_namespace(@native, prefix, uri,
+                                         namespace_validation_mode: context.config.namespace_validation_mode)
+      # A default declaration reaches the unprefixed elements already
+      # below, exactly as a node attached under it is bound (#655) —
+      # on the engines whose link does not follow the declaration.
+      if prefix.nil? && !adapter.namespace_resolves_runtime_declarations?
+        adapter.rebind_default_subtree(@native, created)
+      end
+      created
     rescue ValidationError => e
       # Re-raise as NamespaceError, provide attributes for error context
       # but the to_s will only add details if provided

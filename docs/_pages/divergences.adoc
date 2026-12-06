@@ -197,4 +197,17 @@ space (XML 1.0 §3.3.3). The committed answer is the escaped form
 (nokogiri, leptris emit it). Pinned in
 `spec/consistency/serialization_family_spec.rb` (the family pins
 the primary adapters).
+
+| D-26
+| oga
+| A default namespace declared at RUNTIME on an ancestor overrides
+the default declarations of the descendants: after
+`root.add_namespace(nil, uri)`, an `<i xmlns="…">` island below the
+root and its children resolve to the runtime URI instead of their own
+(parsed documents resolve correctly; leptris, nokogiri, libxml, rexml
+and ox answer the island's own declaration after the same write).
+Oga's registration path flushes its namespace caches and the
+nearest-declaration precedence is lost. Pinned in
+`spec/consistency/namespace_declarations_spec.rb`. Decided permanent
+with the adapter's deprecation (#552).
 |===

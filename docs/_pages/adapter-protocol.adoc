@@ -67,7 +67,11 @@ URI already declared is a no-op, a different URI is a named error),
 removal; the base takes the raw attribute spelling for engines that
 keep declarations among attributes — rexml, ox — leptris and oga have
 faces of their own, and nokogiri and libxml have none and raise
-`Moxml::NotImplementedError`).
+`Moxml::NotImplementedError`), `namespace_resolves_runtime_declarations?`
+(whether the engine's element→namespace link follows a default
+declaration added at runtime) with `rebind_default_subtree` (the
+binding handed to the existing unprefixed descendants where it does
+not — nokogiri and libxml; the base is a no-op).
 
 Mutation::
 `add_child`, `add_next_sibling`, `add_previous_sibling`, `remove`,

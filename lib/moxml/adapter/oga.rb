@@ -239,7 +239,11 @@ module Moxml
 
             element.namespace
           when ::Oga::XML::Element
-            element.namespace
+            # An empty declaration undeclares (Namespaces 1.0 §5.2):
+            # Oga keeps an empty-URI namespace for it; the model
+            # answers no namespace (#655).
+            resolved = element.namespace
+            resolved unless resolved&.uri.to_s.empty?
           end
         rescue NoMethodError
           # Oga attributes fail with NoMethodError:

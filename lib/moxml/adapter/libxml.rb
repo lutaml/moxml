@@ -1075,6 +1075,19 @@ module Moxml
           namespace_list.to_a
         end
 
+        # libxml2 binds a node attached under a default declaration but
+        # never revisits the nodes that were already there (#655).
+        def namespace_resolves_runtime_declarations?
+          false
+        end
+
+        # Give those nodes the binding at declaration time, on the
+        # native tree (unpatched: the walk reads no wrappers).
+        def rebind_default_subtree(element, namespace)
+          native = unpatch_node(element)
+          bind_default_below(native, namespace) if native
+        end
+
         # Doctype accessor methods
         def doctype_name(native)
           # LibXML uses DoctypeWrapper which stores the values
@@ -1272,6 +1285,26 @@ module Moxml
         end
 
         private
+
+        # Only unprefixed, still-unbound elements, and only where no
+        # descendant of the declaring element carries a default
+        # declaration of its own (an empty one undeclares): such an
+        # element governs itself and its subtree (#655).
+        def bind_default_below(element, namespace)
+          element.each_child do |child|
+            next unless child.element?
+
+            scopes = child.namespaces
+            next unless scopes
+
+            next if scopes.definitions.any? { |definition| definition.prefix.to_s.empty? }
+
+            if scopes.namespace.nil? && !child.name.to_s.include?(":")
+              scopes.namespace = namespace
+            end
+            bind_default_below(child, namespace)
+          end
+        end
 
         def import_and_add(doc, element, child)
           return unless element && child

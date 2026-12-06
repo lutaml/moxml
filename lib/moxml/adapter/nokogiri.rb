@@ -646,6 +646,19 @@ module Moxml
           node.namespace_definitions
         end
 
+        # libxml2 binds a node attached under a default declaration but
+        # never revisits the nodes that were already there (#655).
+        def namespace_resolves_runtime_declarations?
+          false
+        end
+
+        # Give those nodes the binding at declaration time, on the
+        # native tree: the wrapper reads and the native XPath then
+        # agree with the serialized form.
+        def rebind_default_subtree(element, namespace)
+          bind_default_below(element, namespace)
+        end
+
         def in_scope_namespaces(element)
           element.namespace_scopes
         end
@@ -773,6 +786,22 @@ module Moxml
         end
 
         private
+
+        # Only unprefixed, still-unbound elements, and only where no
+        # descendant of the declaring element carries a default
+        # declaration of its own (an empty one undeclares): such an
+        # element governs itself and its subtree (#655).
+        def bind_default_below(element, namespace)
+          element.children.each do |child|
+            next unless child.element?
+            next if child.namespace_definitions.any? { |definition| definition.prefix.nil? }
+
+            if child.namespace.nil? && !child.name.include?(":")
+              child.namespace = namespace
+            end
+            bind_default_below(child, namespace)
+          end
+        end
 
         def build_declaration_attrs(version, encoding, standalone)
           attrs = { "version" => version }

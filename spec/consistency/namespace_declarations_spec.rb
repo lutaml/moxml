@@ -56,6 +56,32 @@ RSpec.describe "Namespace declarations across adapters" do
         expect(declarations(root)).to contain_exactly([nil, "http://d.org/"], ["p", "http://p.org/"])
       end
 
+      # #655: libxml2 binds a node attached under a default declaration
+      # but never revisited the nodes already there — the lanes read
+      # the same subtree two ways.
+      it "lets a default declaration reach the element's existing unprefixed descendants" do
+        root = ctx.parse('<r><a><b/></a><i xmlns="http://other.org/"><c/></i><u xmlns=""><d/></u></r>').root
+        root.add_namespace(nil, "http://ud.org/")
+        local = ->(name) { "*[local-name()='#{name}']" }
+        resolved = lambda do |path|
+          element = root.at_xpath(path)
+          [element.namespace&.uri, element.xpath("namespace-uri(.)").to_s]
+        end
+
+        expect(root.namespace&.uri).to eq("http://ud.org/")
+        expect(resolved.call(local.call("a"))).to eq(["http://ud.org/", "http://ud.org/"])
+        expect(resolved.call("#{local.call('a')}/#{local.call('b')}")).to eq(["http://ud.org/", "http://ud.org/"])
+        # oga's runtime registration overrides the islands' own
+        # declarations, the empty one included (D-26).
+        unless adapter_name == :oga # D-26
+          island = "#{local.call('i')}/#{local.call('c')}"
+          expect(resolved.call(island)).to eq(["http://other.org/", "http://other.org/"])
+          undeclared = "#{local.call('u')}/#{local.call('d')}"
+          expect(resolved.call(undeclared)).to eq([nil, ""])
+        end
+        expect(root.to_xml[/^<r[^>]*>/]).to eq('<r xmlns="http://ud.org/">')
+      end
+
       it "names a different URI over a declared prefix instead of duplicating it" do
         root = ctx.parse('<r xmlns="http://d.org/" xmlns:p="http://p.org/"/>').root
         expect { root["xmlns"] = "http://other.org/" }

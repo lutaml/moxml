@@ -234,11 +234,14 @@ module Moxml
           ([element] + ancestors(element)).each do |node|
             next unless node.is_a?(::Ox::Element) && node.attributes
 
-            if node[attr_name]
-              return ::Moxml::Adapter::CustomizedOx::Namespace.new(
-                prefix, node[attr_name], element
-              )
-            end
+            uri = node[attr_name]
+            next if uri.nil?
+
+            # An empty declaration undeclares (Namespaces 1.0 §5.2):
+            # no namespace, and nothing below it to resolve against.
+            return nil if uri.to_s.empty?
+
+            return ::Moxml::Adapter::CustomizedOx::Namespace.new(prefix, uri, element)
           end
 
           nil
