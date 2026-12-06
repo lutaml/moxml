@@ -99,6 +99,20 @@ RSpec.describe Moxml::XSD do
       expect(valid_lexical?("xs:yearMonthDuration", "P1YT1H")).to be(false)
     end
 
+    describe Moxml::XSD::BuiltinLexical do
+      # A component's digits are unbounded in xs:duration; the subtype
+      # checks use the lookahead form, so the scan stays single-pass
+      # (CodeQL rb/polynomial-redos).
+      it "classifies an unbounded component digit run in a single pass" do
+        digits = "1" * 100_000
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+        expect(described_class.valid?("xs:dayTimeDuration", "P#{digits}D")).to be(true)
+        expect(described_class.valid?("xs:yearMonthDuration", "P#{digits}Y")).to be(true)
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1.0
+      end
+    end
+
     it "checks binary lexical spaces" do
       expect(valid_lexical?("xs:base64Binary", "aGVsbG8=")).to be(true)
       expect(valid_lexical?("xs:base64Binary", "abcd")).to be(true)
