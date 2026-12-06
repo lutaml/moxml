@@ -107,6 +107,30 @@ RSpec.describe "Namespace declarations across adapters" do
         end
         expect(root.remove_attribute("xmlns:zz")).to be_nil
       end
+
+      # A declaration made at runtime goes as completely as one parsed
+      # with the document — out of the listings AND out of the
+      # serialized form.
+      it "removes a declaration made at runtime as completely as a parsed one" do
+        root = ctx.parse("<r/>").root
+        root["xmlns"] = "http://d.org/"
+        root["xmlns:p"] = "http://p.org/"
+        expect(root.to_xml).to include('xmlns="http://d.org/"', 'xmlns:p="http://p.org/"')
+
+        if NO_REMOVAL_FACE.include?(adapter_name)
+          expect { root.remove_namespace("p") }
+            .to raise_error(Moxml::NotImplementedError, /removing the declaration/)
+          expect(declarations(root)).to contain_exactly([nil, "http://d.org/"], ["p", "http://p.org/"])
+        else
+          expect(root.remove_namespace("p")).to equal(root)
+          expect(declarations(root)).to contain_exactly([nil, "http://d.org/"])
+          expect(root.to_xml).to include('xmlns="http://d.org/"')
+          expect(root.to_xml).not_to include("xmlns:p=")
+          expect(root.remove_namespace(nil)).to equal(root)
+          expect(declarations(root)).to be_empty
+          expect(root.to_xml.strip).to eq("<r></r>")
+        end
+      end
     end
   end
 end
