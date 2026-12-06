@@ -145,6 +145,13 @@ Pins:: `spec/consistency/namespace_declarations_spec.rb`, `spec/consistency/xpat
   duplicate `xmlns` attribute, an ignored write, or a silent
   replacement. An engine without a declaration-removal face (nokogiri,
   libxml) answers `Moxml::NotImplementedError` for the removal.
+* A default declaration reaches the unprefixed elements already below
+  the declaring element — the binding a node attached under it gets —
+  and the lane's own XPath answers the same namespace; a descendant
+  that declares a default of its own governs itself and its subtree.
+  An empty default declaration (`xmlns=""`) undeclares: unprefixed
+  elements below it are in no namespace, and nothing further out
+  applies.
 * The `namespace::` axis, and any expression evaluated with an
   attribute or namespace node as the context node, run on the
   reference engine on every adapter: the native lanes either lack the

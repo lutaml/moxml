@@ -34,6 +34,11 @@ module ModelCoverage
       loud: { nokogiri: "Moxml::NotImplementedError",
               libxml: "Moxml::NotImplementedError" },
     },
+    "default declaration reach" => {
+      section: "Names and namespaces",
+      pin: "spec/consistency/namespace_declarations_spec.rb",
+      exempt: { oga: "D-26" },
+    },
     "attribute access" => {
       section: "Access semantics",
       pin: "spec/moxml/attribute_resolver_spec.rb",

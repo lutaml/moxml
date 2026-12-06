@@ -834,6 +834,21 @@ namespace_validation_mode: :strict)
           true
         end
 
+        # Whether the engine's element→namespace link follows a default
+        # declaration added at runtime: libxml2 never re-resolves nodes
+        # that existed before the declaration (Nokogiri and libxml
+        # answer false), so the wrapper hands them the binding at
+        # declaration time (#655).
+        def namespace_resolves_runtime_declarations?
+          true
+        end
+
+        # Give the element's EXISTING unprefixed descendants the binding
+        # a node attached under a default declaration gets. Engines
+        # whose link already follows the declaration need nothing;
+        # libxml2's do not (Nokogiri and libxml override).
+        def rebind_default_subtree(_element, _namespace); end
+
         # Returns all namespaces in scope for this element, including
         # inherited from ancestors. Adapters with native support (Nokogiri)
         # override this. Default walks the ancestor chain.
