@@ -110,15 +110,19 @@ module Moxml
         end
       end
 
+      # [0-9](?=[X]) in place of [0-9]+[X]: a component's digits are
+      # unbounded in xs:duration, and the quantified form is the
+      # polynomial-ReDoS shape (CodeQL rb/polynomial-redos); the
+      # lookahead tests each position once.
       def day_time_duration?(lexical)
         return false unless duration?(lexical)
 
         head = lexical.split("T", 2).first.to_s
-        !/[0-9]+[YM]/.match?(head)
+        !head.match?(/[0-9](?=[YM])/)
       end
 
       def year_month_duration?(lexical)
-        duration?(lexical) && !/[0-9]+D/.match?(lexical) &&
+        duration?(lexical) && !lexical.match?(/[0-9](?=D)/) &&
           !lexical.include?("T")
       end
 
