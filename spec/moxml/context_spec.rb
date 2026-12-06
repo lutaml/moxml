@@ -136,7 +136,7 @@ RSpec.describe Moxml::Context do
     end
 
     before do
-      skip "no ObjectSpace on this engine" unless defined?(ObjectSpace.each_object)
+      skip "ObjectSpace not available on this engine" unless defined?(ObjectSpace.each_object)
     end
 
     it "lets a registered native go once the context releases it" do
