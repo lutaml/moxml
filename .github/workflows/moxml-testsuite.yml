@@ -18,6 +18,11 @@ on:
 # dataset goes red here, the same early warning the moxml-rs/moxml-ts
 # vendored pins provide.
 
+# Dataset gates read two checkouts and run their validators; nothing
+# writes back (CodeQL actions/missing-workflow-permissions).
+permissions:
+  contents: read
+
 jobs:
   testsuite:
     runs-on: ubuntu-latest
