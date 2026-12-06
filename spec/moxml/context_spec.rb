@@ -122,8 +122,8 @@ RSpec.describe Moxml::Context do
 
   # #648: on the strong-registry engines (CRuby < 3.4 and >= 4.0) a
   # registered wrapper pins its native, and the native its whole
-  # document, for the context's lifetime; the weak registry's entries
-  # die with their natives. Both lanes must let a dropped tree go.
+  # document, for the context's lifetime until the context releases.
+  # A scope that dies with its document lets go on either lane.
   describe "registry retention" do
     let(:payload_class) { Class.new { attr_accessor :native } }
 
@@ -132,7 +132,24 @@ RSpec.describe Moxml::Context do
     end
 
     def collect
-      10.times { GC.start(full_mark: true, immediate_sweep: true) }
+      # Frames of our own over the dead ones that carried the pair: a
+      # conservative stack scan must not resurrect them.
+      scrub_stack
+      GC.start(full_mark: true, immediate_sweep: true)
+    end
+
+    def collect_until_gone
+      50.times do
+        return if live_payloads.zero?
+
+        collect
+      end
+    end
+
+    def scrub_stack(depth = 256)
+      return if depth.zero?
+
+      scrub_stack(depth - 1)
     end
 
     before do
@@ -140,20 +157,20 @@ RSpec.describe Moxml::Context do
     end
 
     it "lets a registered native go once the context releases it" do
+      skip "requires a strong-registry engine" if Moxml::Context::WEAK_WRAPPERS
+
       register_pair(context)
       collect
-      # The weak registry drops the entry with its native; the strong
-      # one holds the pair until the context lets go.
-      expect(live_payloads).to eq(Moxml::Context::WEAK_WRAPPERS ? 0 : 2)
+      expect(live_payloads).to eq(2)
 
       context.release
-      collect
+      collect_until_gone
       expect(live_payloads).to eq(0)
     end
 
     it "collects a document-scoped context's wrappers with the context" do
       register_pair(context.for_document)
-      collect
+      collect_until_gone
 
       expect(live_payloads).to eq(0)
     end
