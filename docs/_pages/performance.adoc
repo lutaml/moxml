@@ -105,10 +105,10 @@ Consumers on CRuby 3.3+ (canon's pretty-print pipeline, batch
 conversion) should treat it as the default; moxml's own CI
 performance gates run with YJIT enabled.
 
-=== Wrapper retention — the identity map is weak
+=== Wrapper retention — the identity map and the strong engines
 
 `Context` keeps a native→wrapper identity map so repeated traversals
-hand back the same wrapper. Since 0.5.31 it is an
+hand back the same wrapper. On CRuby 3.4 it is an
 `ObjectSpace::WeakMap`: entries die with their native, so
 parse-and-drop workloads release wrappers, natives, and (once the
 binding's finalizer runs) the C subtrees. Measured walking and
@@ -117,6 +117,26 @@ Context: **+1.9MB RSS growth vs +41MB before**, zero wrapper
 retention beyond the binding's own constant one-document cache —
 and no identity loss, which the previous 65,536-entry wholesale
 clear traded away when it fired.
+
+Everywhere else the map is a strong identity Hash — CRuby < 3.4 and
+>= 4.0, where the WeakMap is unsafe (#303; the Ruby 4.0 GC rework) —
+and each entry pins its native, the native its document, and the
+document every node, for the context's lifetime. A long-lived context
+that keeps wrapping documents it then drops needs one of two things
+(#648):
+
+* *A context per document.* `context.for_document` shares the parent's
+  configuration and entity registry under a wrapper registry of its
+  own: hold it with the document it serves, and the registry, its
+  wrappers and the native tree are collected together once the
+  document is.
+* *A release between documents.* `context.release` makes the context
+  forget its wrappers. Those already handed out keep answering; the
+  tree is collected once nothing references it.
+
+Neither is a change of contract: the model's Identity clause already
+reserves the right to mint distinct wrappers for one node, and
+`equal?` on wrappers is never the comparison to make.
 
 === Measuring moxml — methodology and traps
 

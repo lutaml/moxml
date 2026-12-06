@@ -229,6 +229,36 @@ xml_files.each do |file|
 end
 ----
 
+Dropping the document is not enough on CRuby < 3.4 and >= 4.0 when the
+documents came through ONE long-lived context: its wrapper registry is
+strong there, and every wrapper it minted keeps the document's whole
+tree reachable (#648). Release the context between documents, or carry
+a context with each document:
+
+[source,ruby]
+----
+# One long-lived context, many documents: release once each is done
+def process_batch(xml_documents, context)
+  xml_documents.map do |xml|
+    doc = context.parse(xml)
+    result = extract_data(doc)
+    context.release  # forgets the document's wrappers; it is collected once dropped
+    result
+  end
+end
+
+# A context carried WITH a document — the shape for natives the
+# context did not parse (a bridge to an engine's own walk)
+def bridge(native, parent)
+  scope = parent.for_document  # shares the parent's configuration, owns its registry
+  [scope, Moxml::Node.wrap(native, scope)]
+end
+----
+
+`release` breaks no live wrapper — each carries its native and the
+context — it only ends the identity guarantee, which the model never
+made (compare nodes, never wrappers with `equal?`).
+
 ==== Use streaming for very large files
 
 [source,ruby]
@@ -310,6 +340,11 @@ class DocumentProcessor
   end
 end
 ----
+
+Reusing the context is right while the documents it parsed stay
+referenced. When they are dropped instead, a reused context needs
+`release` between documents on the strong-registry Rubies (see
+Memory management above).
 
 ==== Choose appropriate adapter
 
