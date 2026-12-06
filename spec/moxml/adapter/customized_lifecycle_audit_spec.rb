@@ -17,7 +17,7 @@ RSpec.describe "Customized adapter lifecycle audit" do
   it "cites a tracked issue or upstream tracker in every override file" do
     broken = override_files.reject do |file|
       head = File.readlines(file).first(25).join
-      head.match?(/#\s*#\d{2,5}\b/) || head.include?("github.com/")
+      head.match?(/#\s*#\d{2,5}\b/) || head.match?(%r{https://github\.com/\S+})
     end
 
     expect(broken).to be_empty, <<~MSG
