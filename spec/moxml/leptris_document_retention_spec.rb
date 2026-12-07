@@ -3,39 +3,48 @@
 require "spec_helper"
 
 # lutaml-model#1352: the leptris adapter recorded every parsed
-# document's root native in a class-level registry, which on the strong
-# engines (Ruby >= 4.0, Context::WEAK_WRAPPERS false) pinned the
-# document, its tree and every wrapper minted over it for the process.
-# The registry is the pre-1.9.163.5 document lookup; where the native
-# layer exposes the owning document (NATIVE_MUTATIONS_COHERENT) nothing
-# reads it. Specs assert the GC outcome, as the retention contract is
-# exactly that outcome; a single document's worth of slack covers the
-# allocator pools.
+# document's root in a class-level registry and memoized every bridge
+# in another, both strong on the engines where Context::WEAK_WRAPPERS is
+# false (Ruby >= 4.0, moxml#303). A binding document recorded there
+# pinned its native tree and its wrappers for the process: a consumer
+# parsing one large document per example retained every document it
+# parsed. The registry is the pre-1.9.163.5 document lookup, which
+# doc_for never reads once the native layer exposes the owning document,
+# and the memo is a fast path the binding's own wrap cache already
+# serves. This spec pins the outcome: once the consumer drops its
+# documents and releases the context, nothing of them stays.
 RSpec.describe "leptris parsed-document retention (#1352)" do
-  def live_elements
+  def live(klass)
     GC.start
     GC.start
-    ObjectSpace.each_object(::Leptris::XML::Element).count
+    ObjectSpace.each_object(klass).count
   end
 
-  it "lets parsed trees go once their documents are dropped" do
-    ctx = Moxml.new(:leptris)
-    body = "<r>#{'<x><y>v</y></x>' * 120}</r>"
+  let(:ctx) { Moxml.new(:leptris) }
+  let(:body) { "<r>#{'<x><y>v</y></x>' * 120}</r>" }
 
+  it "lets dropped documents go once the context is released" do
     ctx.parse(body)
-    baseline = live_elements
+    documents = Array.new(3) { ctx.parse(body) }
+    # Bridged nodes, as a consumer's hydrator mints them.
+    bridged = documents.flat_map { |doc| doc.root.children.map(&:native) }
+      .map { |native| Moxml::Node.wrap(native, ctx) }
+    expect(live(Leptris::XML::Document)).to be >= 3
+    expect(live(Leptris::XML::Element)).to be >= 3
 
-    5.times { ctx.parse(body) }
-    # One document's worth (360 elements) of slack for pooled natives;
-    # before the fix, five documents' roots were held (1,800+).
-    expect(live_elements - baseline).to be <= 400
+    bridged.clear
+    documents.clear
+    ctx.release
+
+    expect(live(Leptris::XML::Document)).to eq(0)
+    expect(live(Leptris::XML::Element)).to eq(0)
   end
 
-  it "still answers a native node's owning document" do
-    ctx = Moxml.new(:leptris)
+  it "still answers a bridged node's owning document" do
     doc = ctx.parse("<r><x>v</x></r>")
-    x = doc.root.children.first
+    x = Moxml::Node.wrap(doc.root.children.first.native, ctx)
 
     expect(x.document.to_xml).to eq(doc.to_xml)
+    expect(x.document).to equal(Moxml::Node.wrap(doc.root.children.first.native, ctx).document)
   end
 end
