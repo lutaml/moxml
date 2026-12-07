@@ -79,7 +79,16 @@ module Moxml
       # perf train (#2279); 1.9.462 converts byte order at every
       # word/string store (the big-endian follow-up). No new exported
       # symbols - no FFI attachment change.
-      MINIMUM_BINDING_VERSION = "1.9.462.0"
+      # Raised 1.9.462.0 -> 1.9.464.0 (2026-12-07, owner directive
+      # "raise floors"): the engine 1.9.463 wave - the DOM node-layout
+      # cut (base 12->8, element 44->36, text 32->28), close-tag
+      # compare takes two masked words for 9..16-byte names, and the
+      # last word-wide node-tag read with zeroed synthetic carves -
+      # and 1.9.464: an XPath result released after its document reads
+      # no member of it (leptris#2323), plus the absorbed-source
+      # release fix on the binding (leptris-ruby#704). No new exported
+      # symbols - no FFI attachment change.
+      MINIMUM_BINDING_VERSION = "1.9.464.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
