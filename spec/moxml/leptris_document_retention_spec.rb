@@ -23,21 +23,36 @@ RSpec.describe "leptris parsed-document retention (#1352)" do
   let(:ctx) { Moxml.new(:leptris) }
   let(:body) { "<r>#{'<x><y>v</y></x>' * 120}</r>" }
 
-  it "lets dropped documents go once the context is released" do
+  it "does not retain documents across parse-and-drop cycles" do
+    # The #1352 symptom is ACCUMULATION: a process parsing and dropping
+    # documents retained one more set per parse, whatever else it held.
+    # The assertion is therefore growth-bounded against a warm
+    # baseline, not an absolute zero — other live documents in the
+    # process (other examples') are not this example's business.
     ctx.parse(body)
-    documents = Array.new(3) { ctx.parse(body) }
-    # Bridged nodes, as a consumer's hydrator mints them.
-    bridged = documents.flat_map { |doc| doc.root.children.map(&:native) }
-      .map { |native| Moxml::Node.wrap(native, ctx) }
-    expect(live(Leptris::XML::Document)).to be >= 3
-    expect(live(Leptris::XML::Element)).to be >= 3
+    GC.start
+    GC.start
+    baseline_docs = live(Leptris::XML::Document)
+    baseline_elements = live(Leptris::XML::Element)
 
-    bridged.clear
-    documents.clear
-    ctx.release
+    3.times do
+      documents = Array.new(3) { ctx.parse(body) }
+      # Bridged nodes, as a consumer's hydrator mints them; each one
+      # answers its owning document (the memoized path).
+      bridged = documents.flat_map { |doc| doc.root.children.map(&:native) }
+        .map { |native| Moxml::Node.wrap(native, ctx) }
+      bridged.each(&:document)
+      expect(live(Leptris::XML::Document)).to be > baseline_docs
 
-    expect(live(Leptris::XML::Document)).to eq(0)
-    expect(live(Leptris::XML::Element)).to eq(0)
+      bridged.clear
+      documents.clear
+      ctx.release
+      GC.start
+      GC.start
+
+      expect(live(Leptris::XML::Document)).to be <= baseline_docs
+      expect(live(Leptris::XML::Element)).to be <= baseline_elements
+    end
   end
 
   it "still answers a bridged node's owning document" do
