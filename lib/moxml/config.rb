@@ -40,6 +40,14 @@ module Moxml
         @default_adapter || runtime_default_adapter
       end
 
+      # The stored default (nil = resolve from the runtime probe), as
+      # opposed to #default_adapter, which answers the effective
+      # choice. Moxml.with_config restores the stored value so a block
+      # that sets the default does not pin it past its own scope.
+      def stored_default_adapter
+        @default_adapter
+      end
+
       def runtime_default_adapter
         preferred = leptris_preferred_available?
         return PREFERRED_ADAPTER if preferred == true

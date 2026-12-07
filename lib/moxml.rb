@@ -45,6 +45,7 @@ module Moxml
         entity_restoration_mode: original.entity_restoration_mode,
         preload_entity_sets: original.preload_entity_sets.dup,
       }
+      saved_default_adapter = Config.stored_default_adapter
 
       configure do |config|
         config.adapter = adapter_name unless adapter_name.nil?
@@ -54,6 +55,10 @@ module Moxml
 
       yield if block_given?
     ensure
+      # Config#default_adapter=(name) also stores the class-level
+      # default; restore it (nil included) or the engine choice made
+      # in the block outlives the block.
+      Config.default_adapter = saved_default_adapter
       configure do |config|
         config.adapter = saved_values[:adapter]
         config.strict_parsing = saved_values[:strict_parsing]
