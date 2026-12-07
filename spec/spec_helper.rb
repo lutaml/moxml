@@ -92,3 +92,11 @@ Moxml.configure do |config|
   config.strict_parsing = true
   config.default_encoding = "UTF-8"
 end
+
+# Pin the class-level default too: specs that exercise the selection
+# face call `Config.reset_adapter_selection!`, which drops the
+# memoized default instance — a re-mint takes the class default, and
+# unpinned it answers the runtime probe (:leptris where the engine
+# wins), silently running whole files on another lane. The instance
+# pin above does not survive the reset; this one does.
+Moxml::Config.default_adapter = Moxml::Config::FALLBACK_ADAPTER
