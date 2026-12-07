@@ -758,14 +758,26 @@ module Moxml
             (node.is_a?(::Leptris::XML::NativeNode) ||
              node.is_a?(AddressNode))
 
-          bridged = @binding_of[node]
-          return bridged if bridged
+          # The registry memo is a fast path: the binding's own
+          # per-document wrap cache already answers the same bridge for
+          # the same pointer, which is what makes the bridge
+          # identity-stable. On the strong engines (Ruby >= 4.0,
+          # Context::WEAK_WRAPPERS false) a class-level memo pins every
+          # bridged native — and, through it, its document — for the
+          # process (lutaml-model#1352), so the memo is used only where
+          # the registry is weak.
+          if Context::WEAK_WRAPPERS
+            bridged = @binding_of[node]
+            return bridged if bridged
+          end
 
           doc = node.is_a?(AddressNode) ? node.document : doc_for(node)
           ptr = ::FFI::Pointer.new(node.address)
           bridged = ::Leptris::XML::Node.wrap(ptr, doc)
-          @binding_of = fresh_node_registry if @binding_of.size >= BINDING_OF_CAP
-          @binding_of[node] = bridged unless bridged.nil?
+          if Context::WEAK_WRAPPERS
+            @binding_of = fresh_node_registry if @binding_of.size >= BINDING_OF_CAP
+            @binding_of[node] = bridged unless bridged.nil?
+          end
           bridged
         end
       end
@@ -1197,7 +1209,17 @@ module Moxml
             wrapper
           end
 
+          # The registry is the pre-1.9.163.5 document lookup (doc_for
+          # climbs to the root and reads it). Where the native layer
+          # exposes the owning document (NATIVE_MUTATIONS_COHERENT),
+          # doc_for never reads it, and on the strong engines
+          # (Ruby >= 4.0, Context::WEAK_WRAPPERS false) every recorded
+          # binding document pinned its whole native tree for the
+          # process, up to the wholesale cap — a parse-and-drop
+          # workload retained every document it parsed (lutaml-model#1352).
           def record_native_doc(root_native, doc)
+            return if NATIVE_MUTATIONS_COHERENT
+
             @native_doc_roots = fresh_node_registry if @native_doc_roots.size >= NATIVE_DOC_ROOTS_CAP
             @native_doc_roots[root_native] = doc
           end
