@@ -62,11 +62,11 @@ RSpec.describe Moxml::Adapter do
       Moxml::Config.default_adapter = ambient
     end
 
-    it "pins the leptris binding floor at 1.9.464.0 (raised 2026-09-20, 2026-10-30, 2026-11-10, 2026-11-15 twice, 2026-11-30, 2026-12-01, 2026-12-02, 2026-12-05, 2026-12-06, and 2026-12-07; enforced at load)" do
+    it "pins the leptris binding floor at 1.9.467.0 (raised 2026-09-20, 2026-10-30, 2026-11-10, 2026-11-15 twice, 2026-11-30, 2026-12-01, 2026-12-02, 2026-12-05, 2026-12-06, 2026-12-07, and 2026-12-09; enforced at load)" do
       skip "leptris not installed" unless described_class.available?(:leptris)
 
       adapter = described_class.load(:leptris)
-      expect(adapter::MINIMUM_BINDING_VERSION).to eq("1.9.464.0")
+      expect(adapter::MINIMUM_BINDING_VERSION).to eq("1.9.467.0")
       expect(Gem::Version.new(Leptris::VERSION))
         .to be >= Gem::Version.new(adapter::MINIMUM_BINDING_VERSION)
     end

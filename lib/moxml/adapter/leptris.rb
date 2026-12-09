@@ -88,7 +88,16 @@ module Moxml
       # no member of it (leptris#2323), plus the absorbed-source
       # release fix on the binding (leptris-ruby#704). No new exported
       # symbols - no FFI attachment change.
-      MINIMUM_BINDING_VERSION = "1.9.464.0"
+      # Raised 1.9.464.0 -> 1.9.467.0 (2026-12-09, owner directive
+      # "raise floors"): 1.9.465 - close-tag compare skips split+prefix
+      # for prefix-free elements, guarded on the ns cache (#2279);
+      # 1.9.466 - an inline attribute simpleType slot keys on its
+      # owning declaration (#2330) and the ref-check declaration set
+      # grows instead of capping at 512 (#2333); 1.9.467 - the
+      # text-run probe scans CR and '<' in one pass and the amp-free
+      # probe reads two windows (#2279). No new exported symbols - no
+      # FFI attachment change.
+      MINIMUM_BINDING_VERSION = "1.9.467.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
