@@ -2,6 +2,10 @@
 
 source "https://rubygems.org"
 
+# Ruby 4.0.10's build no longer ships bigdecimal in the interpreter's
+# gem set; the docs bundle requires it (via asciidoctor/jekyll), so it
+# is declared here like any other gem.
+gem "bigdecimal"
 gem "jekyll"
 gem "jekyll-asciidoc"
 gem "jekyll-seo-tag"
