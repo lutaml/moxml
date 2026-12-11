@@ -248,9 +248,13 @@ module Moxml
       unless node.is_a?(Moxml::Node)
         node = Moxml::Node.wrap(node, @context)
       end
-      unless node.instance_variable_defined?(:@context)
-        node.prime_contract(node, @context, Moxml::Node.adapter(@context))
-      end
+      # TODO.sota/08 S1: identity rows resolve context lazily through
+      # their owning document — the prime (with its @context/@adapter
+      # writes and the adapter-resolution dispatch) is gone from the
+      # read path. @native IS the row itself (#508 identity); rows
+      # minted before the identity registry (plain native handles)
+      # still take the full wrap.
+      node.instance_variable_set(:@native, node) unless node.instance_variable_defined?(:@native)
       if @parent_node
         node.parent_node = @parent_node
         node.inherit_document_state(@parent_node)

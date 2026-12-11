@@ -19,6 +19,31 @@ module Moxml
     # nodes. CustomizedLeptris value objects therefore remain the
     # lifecycle record, attached through NativeAttachment.
     class Leptris < Base
+
+      # TODO.sota/08 S1: the DOCUMENT is the context channel for
+      # identity wrappers — one mx_context write per document at the
+      # parse/creation faces replaces per-row priming
+      # (prime_contract's @context/@adapter writes) on the read path.
+      # Identity wrappers resolve context lazily through @document
+      # (see ChildReads#context); rows whose context is never read
+      # never materialize it.
+      module DocumentContextPatch
+        def mx_context
+          @mx_context
+        end
+
+        def mx_context=(context)
+          @mx_context = context
+        end
+      end
+      if defined?(::Leptris::XML::Document)
+        ::Leptris::XML::Document.include(DocumentContextPatch)
+      end
+      def self.stamp_document_context!(native_doc, context)
+        native_doc.mx_context = context if native_doc.respond_to?(:mx_context=)
+        native_doc
+      end
+
       # The binding floor (issue #149): 1.9.32 carried the traverse
       # fix (leptris-ruby#89) and made built documents reflect their
       # parts immediately (leptris-ruby#91); the document node
@@ -742,6 +767,14 @@ module Moxml
             # entity-marker documents take super for the split.
             if NN.method_defined?(:children_read)
               module ChildReads
+                # TODO.sota/08 S1: lazy context — the row's context
+                # resolves through its owning DOCUMENT (stamped once
+                # at parse/creation) instead of per-row priming. A
+                # row whose context is never read never materializes
+                # the ivar; once read it caches like the old prime.
+                def context
+                  @context || (@document && @document.mx_context) || super
+                end
                 def children
                   ctx = @context || context
                   generation = ctx.children_generation
@@ -1021,7 +1054,9 @@ module Moxml
             ::Leptris::XML::FFI::C14N_1_0, nil,
             mode: ::Leptris::XML::FFI::C14N_MODE_CANONICAL
           )
-          wrapper = Moxml::Wrappers::Document.new(native_doc, Moxml::Context.new(:leptris))
+          create_ctx = Moxml::Context.new(:leptris)
+          stamp_document_context!(native_doc, create_ctx)
+          wrapper = Moxml::Wrappers::Document.new(native_doc, create_ctx)
           reference = Moxml::C14n::Inclusive10.new.canonicalize(wrapper.root)
           native == reference
         rescue StandardError
@@ -1512,6 +1547,7 @@ module Moxml
 
           register_mint_klasses!(native_doc)
           ctx = _context || Context.new(:leptris)
+          stamp_document_context!(native_doc, ctx)
           doc = Wrappers::Document.new(native_doc, ctx)
 
           if options[:noblanks] && !ENGINE_NOBLANKS_SAFE
@@ -1666,6 +1702,7 @@ module Moxml
           end
           attachments.set(native_doc, :entity_markers, false)
           bump_serialize_generation
+          stamp_document_context!(native_doc, _context || Context.new(:leptris))
           Wrappers::Document.new(native_doc, _context || Context.new(:leptris))
         end
 
