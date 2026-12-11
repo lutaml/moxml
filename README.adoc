@@ -91,8 +91,11 @@ adapter refuses to load below its floor.
 |Adapter |Acceptable versions |Notes
 
 |REXML
-|Ruby-bundled (Ruby >= 3.0)
-|Always available; no gem to manage.
+|Any — declared by the gemspec
+|Ruby bundled rexml through 3.x; Ruby 4 does not, so the gemspec
+declares it (#669) — the XSD layer reads schema units with REXML, and
+under Bundler an undeclared lazy require raises `LoadError` even when
+the gem is installed system-wide.
 
 |Nokogiri
 |>= 1.18
@@ -128,7 +131,7 @@ pair serves; cross-import schema sets (`Context#xsd_set`) ride the
 compile_set face (1.9.386.0 ✓, the floor now requires it).
 |===
 
-NOTE: moxml's dev Gemfile pins `leptris ~> 1.9.467` (the tested pair; the gemspec itself has zero runtime dependencies). The adapter enforces the floor at load.
+NOTE: moxml's dev Gemfile pins `leptris ~> 1.9.467` (the tested pair; the gemspec itself declares one runtime dependency, `rexml` — see the REXML row, #669). The adapter enforces the floor at load.
 `ox ~> 2.14`, `libxml-ruby >= 5.0`, `nokogiri ~> 1.18`, and the vendored
 oga fork — the CI matrix tests exactly those floors. The floors are
 bounded by the matrix's Ruby floor: libxml-ruby 6.0 and nokogiri 1.19
