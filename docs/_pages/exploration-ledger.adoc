@@ -1,0 +1,141 @@
+---
+title: Branch and worktree ledger
+nav_order: 48
+---
+
+== Branch and worktree ledger
+
+This page is the permanent record of the 2026-12 closeout: every branch
+and worktree that is not on `main` says here what it is and why it is
+kept. Nothing unmerged was deleted — exploration either stays as a
+branch on GitHub or is superseded by work that landed, and this page
+names which.
+
+Everything listed below is preserved on https://github.com/lutaml/moxml
+(the branch ref itself). To revive one:
+`git checkout -b <name> origin/<name>`.
+
+=== Exploration set (perf training, kept as the record)
+
+The 2026-10 perf-training branches are the working record of the
+performance programme: each branch is one lever explored against the
+same fixed battery, and the findings live in
+xref:performance.adoc[Performance considerations] and the scoreboard
+history. They are intentionally not merged — several levers were
+superseded by later engine waves, and the value is the measurement
+record, not the diff.
+
+[cols="2,3"]
+|===
+|Branch |Lever explored
+
+|perf/next-levers
+|the next-lever sweep (TODO.perf enumeration)
+
+|perf/walk-identity-consult, perf/walk-columnar-consumer, perf/stateless-proxies
+|walk identity-consult costs, columnar consumer walks, stateless
+wrappers (the S1 scratch — one document-level context write — is the
+branch tip)
+
+|perf/xpath-residual, perf/xpath-bulk-mint
+|XPath residual plans, bulk row minting
+
+|perf/mint-allocation-budget, perf/mint-prime-moxml, perf/attach-child-inline, perf/set-text-native
+|mint allocation budget, priming strategy, inline attach, native text writes
+
+|perf/l4-children-guard, perf/retire-xpath-index-guard, perf/wrapper-read-memos
+|children guard tiers, XPath index-guard retirement, wrapper read memos
+
+|feat/hot-mint-classes, sota-stylefix
+|hot klass variants for clean documents; mint/prime pass ordering
+
+|sota/04-performance
+|the identity text-read memo wave
+
+|review-321
+|generation clocks for wrapper memos (the Text#content memo itself
+landed on `main` in later form)
+
+|mergecheck
+|a merge-conflict scratch for the perf branches (no unique work)
+|===
+
+=== Superseded fixes (the face was reworked on `main`)
+
+Each of these predates a redesign that landed through a merged PR; the
+problem they addressed no longer exists in the current code.
+
+[cols="2,3"]
+|===
+|Branch |Superseded by
+
+|fix/readme-validation-error
+|the leptris mint faces reworked across the 1.9.4x engine waves
+
+|fix/whitespace-text-node-filtering
+|the lazy NodeSet children contract (#582 era)
+
+|fix/document-children-older-leptris
+|the D-21 register row and the older-binding skip are on `main`
+
+|fix/leptris-declaration-child-skip
+|the declaration rule and `remove_declaration` face (#653/#654)
+
+|fix/leptris-child-identity, fix/leptris-ffi-fallback, fix/leptris-const-guard
+|the accommodation-path programme: every accommodation below the
+binding floor is deliberately deleted on `main`
+
+|fix/opal-default-adapter-selection
+|the Opal surface retired (#489 phase 4)
+
+|continue-work
+|the entity layer redesigned (`entity_load_mode`/registry); the oga
+adapter deprecated (#552)
+
+|feat/native-attachment-entity-reference
+|the entity-reference coverage and NativeAttachment landed; the
+TODO.remaining bookkeeping was removed from tracking
+
+|copilot/add-node-methods
+|`ancestors` and the node-navigation surface landed on `main`
+
+|fix/attach-textsegment-children, fix/textsegment-attach-606
+|#606 closed — the TextSegment reconstruction is on `main`
+
+|fix/522-composed-strict, fix/children-read-splice-gate, fix/declaration-kind-shim
+|#522's `dismiss_refuted_not_declared` and the divergence-audit
+checker landed in their final forms
+
+|conformance/export-fixture
+|#496 — `rake conformance:export` and the tracked dataset are on `main`
+
+|docs/ox-xpath-refresh, ox_without_xpath_surrogate, libxml-performance, normalize/adapter-registry, refactor/490-gate-unwind, fix/ox-preserve-whitespace, copilot/sub-pr-39
+|earlier adapter/CI reworks whose end state is on `main`; kept only as
+the pre-state reference
+
+|feat/fragment-builder
+|#584 merged; the branch is the checkout branch of the primary clone
+|===
+
+=== Retired material — where it lives
+
+|===
+|Material |Where it is kept
+
+|the Opal surface (entity registry data, the compat REXML shims, the
+Opal specs)
+|deleted from the tree in `1e51a7b3` ("delete the Opal surface, phase
+4") — recoverable from that commit; the compatible engine forks live as
+real repositories: link:https://github.com/lutaml/opal-oga[lutaml/opal-oga]
+and link:https://github.com/lutaml/opal-ruby-ll[lutaml/opal-ruby-ll]
+
+|the cross-language wasm tier builds
+|published npm packages: `leptris` and `moxml` (the Rust
+implementations live in the leptris and moxml-rs repositories); the
+`.tgz` build outputs are re-derivable with wasm-pack
+
+|the cross-language conformance dataset
+|tracked in the repository: `conformance/moxml-conformance.json`
+(schema 5, 7 families, 177 cases), regenerated by
+`rake conformance:export`
+|===
