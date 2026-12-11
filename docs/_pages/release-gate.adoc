@@ -1,0 +1,65 @@
+---
+title: Release gate
+nav_order: 47
+---
+
+== Release gate
+
+Every moxml release is verified against the PUBLISHED artifact before
+it is declared done: the gem that consumers download must be shown to
+carry the behaviours it claims. The gate lives in
+`tools/release-gate/` — two scripts and a recipe.
+
+=== The two scripts
+
+`tools/release-gate/gate_check.rb` asserts positive content facts
+against the installed gem, lane by lane (SKIP for adapters the bundle
+cannot load):
+
+* the gem version, that `Moxml::VERSION` matches it, and that the code
+  was loaded from the installed gem — never from a repo path;
+* the gemspec's runtime dependency set (`rexml`, #669 — the XSD layer
+  lazily requires it and Ruby 4 no longer bundles it);
+* the leptris binding floor, read from the loaded adapter's own
+  `MINIMUM_BINDING_VERSION` (version-agnostic: a floor bump needs no
+  edit here), and that the resolved engine satisfies it;
+* the document base-URI faces (`Document#base_uri`/`#url`, `base-uri()`
+  xml:base-aware on leptris, the named `Moxml::XPathError` on lanes
+  that cannot evaluate it);
+* `Context#release` / `Context#for_document` (#648) and the wrapper
+  lifecycle around them;
+* the `with_config` sandbox restoring the class-level default (#663);
+* serialization shape, the builder, and loud capability raises (XSLT on
+  a lane without an engine);
+* the namespace declaration rule (#653/#654), declaration removal
+  (#657), and the runtime default-declaration reach (#655) on every
+  loadable lane, with the loud `NotImplementedError` on nokogiri/libxml;
+* #669 end to end: a *finding-bearing* XSD validation of a file-compiled
+  schema reaches the composition walk (the only path that lazy-requires
+  rexml) and reports its findings without `LoadError`.
+
+`tools/release-gate/verify_gem.sh VERSION` byte-compares the published
+gem's `lib/` and `data/` against the release tag (`git archive` vs
+`gem fetch` + `gem unpack`), so the artifact on RubyGems is proven
+identical to the commit that was tested.
+
+=== The recipe
+
+Run everything from a Gemfile that resolves the PUBLISHED gem — never
+from a repo checkout, which would silently load the working tree.
+
+1. Two bundles: an *all-lane* bundle (moxml plus every engine gem) for
+   `gate_check.rb`, and a *downstream* bundle (a metanorma-standoc
+   checkout with its Gemfile pointed at the published moxml) for the
+   consumer suite. `bundle lock --update leptris moxml` together —
+   after a floor raise the old engine fails loudly with a named
+   `AdapterError`, by design (the gemspec has no engine dependency).
+2. **Baseline first**: run the gate against the PREVIOUSLY published
+   gem and note the misses. A post-release `GATE PASS` only means
+   something when the old gem is known to miss the new assertions.
+3. After the release workflow publishes: `verify_gem.sh`, the gate, and
+   the downstream suite. Verify the LATEST RubyGems version — on a
+   runner-starved day more than one patch can go out in quick succession.
+
+`GATE FAIL` output lists the missed assertions; each names the lane and
+the behaviour, and is a release blocker until explained.
