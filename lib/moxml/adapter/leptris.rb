@@ -97,7 +97,11 @@ module Moxml
       # text-run probe scans CR and '<' in one pass and the amp-free
       # probe reads two windows (#2279). No new exported symbols - no
       # FFI attachment change.
-      MINIMUM_BINDING_VERSION = "1.9.467.0"
+      # Raised 1.9.467.0 -> 1.9.468.0 (2026-12-12, owner directive
+      # "finish all"): the XSD unit registry grows its cap with its
+      # allocation instead of failing above it (#2347). No new
+      # exported symbols - no FFI attachment change.
+      MINIMUM_BINDING_VERSION = "1.9.468.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
