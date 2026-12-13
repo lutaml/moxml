@@ -305,6 +305,24 @@ generation; `xmlns` writes keep the global bump.
 | `create_text` allocations | 6/node | 5/node |
 | Bare attribute read `[]` | 714ns | 385ns |
 | Consumer pipeline (parse + typed walk) | 6112µs (0.50x) | 3536µs (1.07x) |
+| `Element#namespace` read, no namespace (leptris / nokogiri) | 1.22µs / 0.36µs | 0.15µs / 0.21µs (8.0x / 1.7x) |
+| `Attribute#namespace` read (leptris / nokogiri) | 0.71µs / 0.30µs | 0.19µs / 0.21µs (3.7x / 1.4x) |
+
+The `Element#namespace` row is the nil-inclusive memo: an element in
+no namespace is the common case, and a `||=` memo cannot cache nil —
+every read of one re-crossed into the adapter (an FFI fetch plus a
+wrapper mint on leptris). The memo now stores the resolved answer per
+namespace-scope generation, nil included; a declaration made after a
+read still reaches the element, because the scope bump retires the
+memo (pinned on every adapter in
+`spec/consistency/namespace_declarations_spec.rb`). The
+`Attribute#namespace` row is the same shape, keyed on the attribute's
+native as well as the generation: `namespace=` rebinds in place on
+most engines without a scope bump, so that writer retires the memo
+itself, and the pin asserts the memo never answers differently from a
+fresh read of the native. CPU-time medians, interleaved, 3,000 reads
+× 8; measured under a loaded machine, so directional — the release
+scoreboard re-measures.
 
 The 1.9.163.2 round added: UTF-8 native strings (the per-read
 dup+force_encoding retag dropped — 3000 allocations per pipeline

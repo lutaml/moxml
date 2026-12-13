@@ -93,13 +93,26 @@ module Moxml
       value
     end
 
+    # Memoized per native and namespace-scope generation, nil
+    # included — the Element#namespace shape. The native is part of
+    # the key: `namespace=` and `name=` rebind through a replacement
+    # native.
     def namespace
-      ns = adapter.namespace(@native)
-      ns && Wrappers::Namespace.new(ns, context)
+      generation = context.namespace_scope_generation
+      if !@namespace_native.equal?(@native) || @namespace_gen != generation
+        @namespace_native = @native
+        @namespace_gen = generation
+        ns = adapter.namespace(@native)
+        @namespace = ns && Wrappers::Namespace.new(ns, context)
+      end
+      @namespace
     end
 
     def namespace=(ns)
       # See name= for the mutation return contract.
+      # The memo retires here, not on the scope clock: in-place
+      # adapters rebind the SAME native without a generation bump.
+      @namespace_native = nil
       @native = adapter.set_namespace(@native, ns&.native)
     end
 
