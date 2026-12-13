@@ -101,7 +101,11 @@ module Moxml
       # "finish all"): the XSD unit registry grows its cap with its
       # allocation instead of failing above it (#2347). No new
       # exported symbols - no FFI attachment change.
-      MINIMUM_BINDING_VERSION = "1.9.468.0"
+      # Raised 1.9.468.0 -> 1.9.469.0 (2026-12-13, owner directive
+      # "finish all"): a test-pin wave (the bounded lane's line-table
+      # contract on the valws>0 class) - no engine behavior change. No
+      # new exported symbols - no FFI attachment change.
+      MINIMUM_BINDING_VERSION = "1.9.469.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
