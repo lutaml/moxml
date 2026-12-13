@@ -6,16 +6,20 @@ nav_order: 48
 == Branch and worktree ledger
 
 This page is the permanent record of the 2026-12 closeout: every branch
-and worktree that is not on `main` says here what it is and why it is
-kept. Nothing unmerged was deleted — exploration either stays as a
-branch on GitHub or is superseded by work that landed, and this page
-names which.
+and worktree that was not on `main` says here what it was and how its
+work concluded. The dispositions below are the record — the branch refs
+themselves were deleted on 2026-12-13 at the owner's instruction once
+every one of them was classified (merged work had already been removed;
+the branches listed here were the unmerged remainder, all of it either
+exploration whose findings are recorded, or superseded by work that
+landed on `main`). Nothing on this list carries an open obligation.
 
-Everything listed below is preserved on https://github.com/lutaml/moxml
-(the branch ref itself). To revive one:
-`git checkout -b <name> origin/<name>`.
+To revisit anything below, read the disposition first: "superseded"
+means the equivalent (or its reworked form) is on `main`; the
+exploration set's findings are in xref:performance.adoc[Performance
+considerations].
 
-=== Exploration set (perf training, kept as the record)
+=== Exploration set (perf training — the record)
 
 The 2026-10 perf-training branches are the working record of the
 performance programme: each branch is one lever explored against the
@@ -110,11 +114,11 @@ checker landed in their final forms
 |#496 — `rake conformance:export` and the tracked dataset are on `main`
 
 |docs/ox-xpath-refresh, ox_without_xpath_surrogate, libxml-performance, normalize/adapter-registry, refactor/490-gate-unwind, fix/ox-preserve-whitespace, copilot/sub-pr-39
-|earlier adapter/CI reworks whose end state is on `main`; kept only as
-the pre-state reference
+|earlier adapter/CI reworks whose end state is on `main`; nothing in
+them is pending
 
 |feat/fragment-builder
-|#584 merged; the branch is the checkout branch of the primary clone
+|#584 merged; the primary clone has since moved to `main`
 |===
 
 === Retired material — where it lives
