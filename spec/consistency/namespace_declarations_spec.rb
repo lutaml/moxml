@@ -82,6 +82,48 @@ RSpec.describe "Namespace declarations across adapters" do
         expect(root.to_xml[/^<r[^>]*>/]).to eq('<r xmlns="http://ud.org/">')
       end
 
+      # The namespace memo is nil-inclusive (an element in no namespace
+      # is the common case, and re-crossing into the adapter per read
+      # was a hot-path cost) — so the pin reads BEFORE declaring: a
+      # cached nil must not outlive the scope bump.
+      it "does not let a read answered before the declaration pin no-namespace" do
+        root = ctx.parse("<r><a/></r>").root
+        child = root.at_xpath("*[local-name()='a']")
+        expect(child.namespace).to be_nil
+
+        root.add_namespace(nil, "http://ud.org/")
+
+        expect(child.namespace&.uri).to eq("http://ud.org/")
+        expect(child.namespace_prefix).to be_nil
+        expect(child.namespace_uri).to eq("http://ud.org/")
+      end
+
+      # The attribute's namespace memo keys on its native as well as
+      # the scope generation, and `namespace=` retires it: in-place
+      # adapters rebind the SAME native without a generation bump.
+      # The pin asserts the memo's one obligation — it never answers
+      # differently from a fresh read of the native — on every lane,
+      # whatever that lane's rebinding face itself answers (the faces
+      # diverge; tracked separately).
+      it "never lets an attribute's memoized namespace diverge from its native" do
+        root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
+        attribute = root.at_xpath("*[local-name()='a']/@*[local-name()='k']")
+        fresh_read = lambda do
+          native_ns = ctx.config.adapter.namespace(attribute.native)
+          native_ns && Moxml::Wrappers::Namespace.new(native_ns, ctx).uri
+        end
+
+        expect(attribute.namespace&.uri).to eq(fresh_read.call)
+        begin
+          attribute.namespace = root.namespace_definitions.find { |ns| ns.prefix == "q" }
+        rescue NoMethodError
+          # leptris: the rebinding face is unsupported on result-set
+          # attributes (raises); the memo obligation below still holds.
+          nil
+        end
+        expect(attribute.namespace&.uri).to eq(fresh_read.call)
+      end
+
       it "names a different URI over a declared prefix instead of duplicating it" do
         root = ctx.parse('<r xmlns="http://d.org/" xmlns:p="http://p.org/"/>').root
         expect { root["xmlns"] = "http://other.org/" }

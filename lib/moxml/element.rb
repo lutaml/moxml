@@ -331,14 +331,17 @@ module Moxml
     # mint on every call (moxml#329: a top attribution site in the
     # fallback-path census). Memoized on the namespace-scope clock —
     # every scope mutation bumps it (see invalidate_namespace_cache!).
+    # The memo is nil-inclusive: an element in no namespace is the
+    # common case, and the `||=` form re-crossed into the adapter on
+    # every read of one.
     def namespace
       generation = context.namespace_scope_generation
-      @namespace = nil if @namespace_gen != generation
-      @namespace_gen = generation
-      @namespace ||= begin
+      if @namespace_gen != generation
+        @namespace_gen = generation
         ns = adapter.namespace(@native)
-        ns && owned_namespace(ns)
+        @namespace = ns && owned_namespace(ns)
       end
+      @namespace
     end
 
     # add the prefix to the element name
