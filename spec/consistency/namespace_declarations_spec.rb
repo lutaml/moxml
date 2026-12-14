@@ -116,12 +116,32 @@ RSpec.describe "Namespace declarations across adapters" do
         expect(attribute.namespace&.uri).to eq(fresh_read.call)
         begin
           attribute.namespace = root.namespace_definitions.find { |ns| ns.prefix == "q" }
-        rescue NoMethodError
+        rescue Moxml::NotImplementedError, NoMethodError
           # leptris: the rebinding face is unsupported on result-set
-          # attributes (raises); the memo obligation below still holds.
+          # attributes — a detached XPath result row carries no owner
+          # element, so the adapter answers a named NotImplementedError
+          # (leptris-ruby#712); the memo obligation below still holds.
           nil
         end
         expect(attribute.namespace&.uri).to eq(fresh_read.call)
+      end
+
+      # The full attribute-namespace contract, through the element's
+      # attribute surface (the element-referenced wrapper carries the
+      # owner on every adapter): the prefix resolves in scope, the
+      # rebind reaches the tree. On the leptris lane the DETACHED
+      # XPath `@*` rows cannot answer — the binding's result rows
+      # carry no owner element (leptris-ruby#712) — so the element
+      # surface is the documented path there.
+      it "resolves an attribute's prefix and reflects a rebind in the tree" do
+        root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
+        element = root.at_xpath("*[local-name()='a']")
+        attribute = element.attributes.find { |a| a.name == "k" }
+
+        expect(attribute.namespace&.uri).to eq("http://p.org/")
+        attribute.namespace = root.namespace_definitions.find { |ns| ns.prefix == "q" }
+        expect(attribute.namespace&.uri).to eq("http://q.org/")
+        expect(element.to_xml).to include("q:k")
       end
 
       it "names a different URI over a declared prefix instead of duplicating it" do

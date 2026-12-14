@@ -2411,6 +2411,23 @@ module Moxml
             return set_attribute_namespace(node, namespace)
           end
 
+          # XPath-result rows carry no rebinding face (ResultAttr has
+          # no name=): with an owner element the rebind goes through
+          # the same recreate-with-qualified-name path; a DETACHED row
+          # (the common @* result — no owner scope to resolve against,
+          # #679) is a named NotImplementedError, not a NoMethodError.
+          if node.is_a?(::Leptris::XML::ResultAttr)
+            return set_attribute_namespace(node, namespace) if node.parent.is_a?(::Leptris::XML::Element)
+
+            raise Moxml::NotImplementedError.new(
+              "rebinding a detached XPath-result attribute is not supported by the " \
+              "leptris adapter — read the attribute through its element " \
+              "(element[name] or element.attributes) and rebind that one",
+              feature: "Attribute#namespace=",
+              adapter: name,
+            )
+          end
+
           element = node
           if namespace.nil?
             # Supported un-prefix (#245, relaton migration): rename
@@ -2463,8 +2480,9 @@ module Moxml
         # Attr is an immutable value object: namespace changes go
         # through the owning element, recreating the attribute with a
         # qualified name, and yield a fresh native for the wrapper.
+        # A parent-backed ResultAttr anchors on node.parent.
         def set_attribute_namespace(attr, namespace)
-          element = attr.element
+          element = attr.is_a?(::Leptris::XML::ResultAttr) ? attr.parent : attr.element
           local = attr.name.include?(":") ? attr.name.split(":", 2)[1] : attr.name
           value = attr.value
           qualified_old = attr.is_a?(SnapshotAttribute) ? attr.qualified_name : attr.name

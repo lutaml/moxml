@@ -187,6 +187,8 @@ module Moxml
         end
 
         def set_namespace(element, ns)
+          return rebind_attribute(element, ns) if element.is_a?(::Moxml::Adapter::CustomizedOx::Attribute)
+
           return element unless element.is_a?(::Ox::Element) || element.is_a?(::Ox::Node)
 
           if ns.nil?
@@ -207,6 +209,27 @@ module Moxml
             set_attribute(element, ns.expanded_prefix, ns.uri)
           end
           element
+        end
+
+        # An attribute rebinding rewrites the OWNER's stored key: the
+        # CustomizedOx::Attribute's own name/prefix is a copy, while the
+        # owner's attributes hash is what Ox serializes (#679: the read
+        # answered the new prefix while the tree kept the old one).
+        # Key handling mirrors set_attribute_name — Ox parses under
+        # Symbol keys, so both spellings of the old key go.
+        def rebind_attribute(attribute, ns)
+          owner = attribute.parent
+          old_expanded = attribute.expanded_name
+          local = attribute.name.to_s.split(":", 2)[-1]
+          new_expanded = ns.nil? || ns.prefix.to_s.empty? ? local : "#{ns.prefix}:#{local}"
+
+          if owner.is_a?(::Ox::Element) && owner.attributes
+            owner.attributes.delete(old_expanded.to_sym)
+            owner.attributes.delete(old_expanded)
+            owner.attributes[new_expanded] = attribute.value
+          end
+          attribute.name = new_expanded
+          attribute
         end
 
         def namespace(element)

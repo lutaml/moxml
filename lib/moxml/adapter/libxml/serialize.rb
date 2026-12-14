@@ -20,8 +20,14 @@ module Moxml
         private_constant :NON_WHITESPACE_RE
 
         def serialize(node, options = {})
-          # FIRST: Check if node is any kind of wrapper with custom to_xml
-          if node.is_a?(CustomizedLibxml::Node) || node.is_a?(DoctypeWrapper)
+          # FIRST: Check if node is any kind of wrapper with custom to_xml.
+          # Elements are NOT one: the class only adds add_child, so an
+          # element routed here died with NoMethodError — an XPath-minted
+          # element could not be serialized at all (#679). They fall to
+          # the native serializer below (which unwraps them), options
+          # intact.
+          if (node.is_a?(CustomizedLibxml::Node) && !node.is_a?(CustomizedLibxml::Element)) ||
+              node.is_a?(DoctypeWrapper)
             return node.to_xml
           end
 
