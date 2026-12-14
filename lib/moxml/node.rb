@@ -70,6 +70,12 @@ module Moxml
       @name = nil
       @attribute_cache = nil
       @entity_bearing_gen = nil
+      @parent = nil
+      @parent_gen = nil
+      @next_sibling = nil
+      @next_sibling_gen = nil
+      @previous_sibling = nil
+      @previous_sibling_gen = nil
     end
 
     def document
@@ -77,7 +83,18 @@ module Moxml
     end
 
     def parent
-      Moxml::Node.wrap(adapter.parent(@native), context)
+      # Generation-checked memo, like children: parentage changes only
+      # through attach/remove/replace, and all of those bump the
+      # context clock (Document#add_child / #root= included). The memo
+      # is nil-inclusive — a detached node's nil must not re-walk per
+      # read, and an attach retires it through the same clock.
+      gen = context.children_generation
+      if @parent_gen != gen
+        @parent_gen = gen
+        native = adapter.parent(@native)
+        @parent = native && Moxml::Node.wrap(native, context)
+      end
+      @parent
     end
 
     def children
@@ -104,11 +121,25 @@ module Moxml
     end
 
     def next_sibling
-      Moxml::Node.wrap(adapter.next_sibling(@native), context)
+      # Same clock as parent: sibling links are the parent's child
+      # list, so the children generation is exactly their invalidator.
+      gen = context.children_generation
+      if @next_sibling_gen != gen
+        @next_sibling_gen = gen
+        native = adapter.next_sibling(@native)
+        @next_sibling = native && Moxml::Node.wrap(native, context)
+      end
+      @next_sibling
     end
 
     def previous_sibling
-      Moxml::Node.wrap(adapter.previous_sibling(@native), context)
+      gen = context.children_generation
+      if @previous_sibling_gen != gen
+        @previous_sibling_gen = gen
+        native = adapter.previous_sibling(@native)
+        @previous_sibling = native && Moxml::Node.wrap(native, context)
+      end
+      @previous_sibling
     end
 
     # Nokogiri-compatible reader spellings.
@@ -230,9 +261,9 @@ module Moxml
                )
              end
       oc = node.context
-      if !oc.nil? && !oc.equal?(context) &&
-          oc.namespace_scopes_active?
-        context.mark_namespaces_active!
+      if !oc.nil? && !oc.equal?(context)
+        oc.bump_children_generation
+        context.mark_namespaces_active! if oc.namespace_scopes_active?
       end
       a = adapter
       a.add_child(@native, node.native)
@@ -290,6 +321,8 @@ module Moxml
     def absorb_namespace_activity(node)
       oc = node.context
       return if oc.nil? || oc.equal?(context)
+
+      oc.bump_children_generation
       context.mark_namespaces_active! if oc.namespace_scopes_active?
     end
 
@@ -319,6 +352,9 @@ module Moxml
       # longer exists and push an already-detached node into the
       # engine (leptris: "Not found").
       @parent_node = nil
+      @parent = nil if defined?(@parent)
+      @next_sibling = nil if defined?(@next_sibling)
+      @previous_sibling = nil if defined?(@previous_sibling)
       invalidate_children_cache!
       # The detached subtree left its declaring ancestors behind
       invalidate_namespace_cache!
@@ -341,11 +377,15 @@ module Moxml
         return remove
       end
       node = prepare_node(node)
+      absorb_namespace_activity(node)
       invalidate_parent_children_cache!
       adapter.replace(@native, node.native)
       # Self is detached by the replace — drop the stale parent link
       # (see #remove).
       @parent_node = nil
+      @parent = nil if defined?(@parent)
+      @next_sibling = nil if defined?(@next_sibling)
+      @previous_sibling = nil if defined?(@previous_sibling)
       invalidate_children_cache!
       self
     end

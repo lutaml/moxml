@@ -102,6 +102,10 @@ module Moxml
       end
       adapter.set_root(@native, element.native)
       element.parent_node = self
+      # The root install retires structural memos (parent/siblings)
+      # exactly like every other attach — the clock is their
+      # invalidator and this path was the one attach that skipped it.
+      context.bump_children_generation
       invalidate_children_cache!
     end
 
@@ -297,6 +301,10 @@ module Moxml
           !adapter.same_node?(refreshed, node.native)
       end
       node.parent_node = self
+      # Same invalidation contract as every attach: the clock retires
+      # the structural memos tree-wide (this document-level attach was
+      # the one that skipped it).
+      context.bump_children_generation
       invalidate_children_cache!
       self
     end
