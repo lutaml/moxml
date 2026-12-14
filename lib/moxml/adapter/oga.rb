@@ -536,6 +536,11 @@ module Moxml
         end
 
         def replace_children(node, new_children)
+          # Oga's children= setter swaps the list without detaching the
+          # removed children — they would still resolve the old parent
+          # (#683-class). Oga's own remove detaches and clears the
+          # parent; the list swap afterwards is then a formality.
+          node.children.to_a.each(&:remove)
           node.children = []
           new_children.each { |child| add_child(node, child) }
         end
