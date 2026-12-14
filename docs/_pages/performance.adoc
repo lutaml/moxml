@@ -307,6 +307,8 @@ generation; `xmlns` writes keep the global bump.
 | Consumer pipeline (parse + typed walk) | 6112µs (0.50x) | 3536µs (1.07x) |
 | `Element#namespace` read, no namespace (leptris / nokogiri) | 1.22µs / 0.36µs | 0.15µs / 0.21µs (8.0x / 1.7x) |
 | `Attribute#namespace` read (leptris / nokogiri) | 0.71µs / 0.30µs | 0.19µs / 0.21µs (3.7x / 1.4x) |
+| `Node#parent` warm read (leptris / nokogiri; YJIT) | 0.21µs / 0.21µs | 0.11µs / 0.08µs (1.9x / 2.6x; interp 3.9x / 3.3x) |
+| `Node#next_sibling` warm read (leptris / nokogiri; YJIT) | 0.22µs / 0.24µs | 0.11µs / 0.08µs (2.1x / 3.1x; interp 4.3x / 3.7x) |
 
 The `Element#namespace` row is the nil-inclusive memo: an element in
 no namespace is the common case, and a `||=` memo cannot cache nil —
@@ -320,9 +322,14 @@ memo (pinned on every adapter in
 native as well as the generation: `namespace=` rebinds in place on
 most engines without a scope bump, so that writer retires the memo
 itself, and the pin asserts the memo never answers differently from a
-fresh read of the native. CPU-time medians, interleaved, 3,000 reads
-× 8; measured under a loaded machine, so directional — the release
-scoreboard re-measures.
+fresh read of the native. `Node#parent`, `#next_sibling`, and
+`#previous_sibling` follow the same nil-inclusive pattern on the
+context's `children_generation` clock (including `Document#root=` and
+`Document#add_child` bumps plus detach cleanup on `#remove` /
+`#replace`), pinned across every adapter in
+`spec/consistency/structural_read_coherence_spec.rb`. CPU-time medians,
+interleaved; measured under a loaded machine, so directional — the
+release scoreboard re-measures.
 
 The 1.9.163.2 round added: UTF-8 native strings (the per-read
 dup+force_encoding retag dropped — 3000 allocations per pipeline
