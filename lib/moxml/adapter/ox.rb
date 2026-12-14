@@ -578,6 +578,7 @@ module Moxml
           end
 
           parent(node).nodes.delete(unpatch_node(node))
+          node.parent = nil if node.is_a?(::Ox::Node)
         end
 
         def replace(node, new_node)
@@ -592,11 +593,18 @@ module Moxml
 
           new_node.parent = parent if new_node.is_a?(::Ox::Node)
           idx = parent.nodes.index(node)
-          parent.nodes[idx] = new_node if idx
+          if idx
+            parent.nodes[idx] = new_node
+            node.parent = nil if node.is_a?(::Ox::Node)
+          end
         end
 
         def replace_children(node, new_children)
+          old_children = node.nodes ? node.nodes.dup : []
           node.remove_children_by_path("*")
+          old_children.each do |child|
+            child.parent = nil if child.is_a?(::Ox::Node) && !node.nodes.include?(child)
+          end
           new_children.each do |child|
             child.parent = node if child.is_a?(::Ox::Node)
             node << child

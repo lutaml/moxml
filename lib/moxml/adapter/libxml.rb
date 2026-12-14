@@ -76,6 +76,7 @@ module Moxml
 
         def set_root(doc, element)
           doc.root = element
+          flush_pending_prolog(doc)
         end
 
         # libxml-ruby mints a fresh Ruby object for the same C node on
@@ -451,6 +452,9 @@ module Moxml
               result.unshift(doctype_wrapper) if doctype_wrapper
             end
 
+            pending_pis = attachments.get(native_node, :pis)
+            result.concat(pending_pis) if pending_pis && !pending_pis.empty?
+
             return result
           end
 
@@ -739,11 +743,20 @@ module Moxml
               return
             end
 
-            # For document-level PIs, store them for serialization
-            if child.is_a?(CustomizedLibxml::ProcessingInstruction)
-              pis = attachments.get(native_elem, :pis) || []
-              pis << child
-              attachments.set(native_elem, :pis, pis)
+            # For document-level PIs and comments, attach directly to the
+            # document chain when a root exists so parent/children/serialize
+            # all see the node natively (#684). When no root exists yet,
+            # buffer on :pis so set_root / root install splices them into
+            # the prolog before the root.
+            if child.is_a?(CustomizedLibxml::ProcessingInstruction) ||
+                child.is_a?(CustomizedLibxml::Comment)
+              if native_elem.root
+                attach_to_document_chain(native_elem, child, native_child)
+              else
+                pis = attachments.get(native_elem, :pis) || []
+                pis << child
+                attachments.set(native_elem, :pis, pis)
+              end
               return
             end
 
@@ -760,12 +773,13 @@ module Moxml
             if native_elem.root.nil? && node_type(native_child) == :element
               # Set as root element
               native_elem.root = native_child
+              flush_pending_prolog(native_elem)
               # Flag for actual_native to refresh the wrapper's native reference
               attachments.set(native_elem, :_pending_root_refresh,
                               native_child.object_id)
             elsif native_elem.root
               # Document has root, add to it instead
-              import_and_add(native_elem.doc, native_elem.root, native_child)
+              import_and_add(native_elem, native_elem.root, native_child)
             end
           else
             import_and_add(native_elem.doc, native_elem, native_child)
@@ -786,18 +800,6 @@ module Moxml
           native_node = unpatch_node(node)
           native_sibling = import_for_attachment(native_node,
                                                  unpatch_node(sibling))
-
-          # Special handling for document-level processing instructions
-          # When adding a PI as sibling to root element, store it on document
-          if sibling.is_a?(CustomizedLibxml::ProcessingInstruction) &&
-              native_node.is_a?(::LibXML::XML::Node) && native_node.doc
-            doc = native_node.doc
-            pis = attachments.get(doc, :pis) || []
-            pis << sibling
-            attachments.set(doc, :pis, pis)
-            return
-          end
-
           native_node.prev = native_sibling
           native_sibling
         end
@@ -1303,6 +1305,49 @@ module Moxml
               scopes.namespace = namespace
             end
             bind_default_below(child, namespace)
+          end
+        end
+
+        # Document-level PI/comment attach (#684): libxml keeps
+        # prolog/epilog nodes on the document's own child chain. Appends
+        # after the last document child so repeated add_child calls keep
+        # document order; imports via root when cross-document.
+        def attach_to_document_chain(native_doc, child_wrapper, native_child)
+          anchor = native_doc.root
+          return unless anchor
+
+          node = import_for_attachment(anchor, native_child)
+          return unless node
+
+          tail = anchor
+          tail = tail.next while tail.next
+          tail.next = node
+          if child_wrapper.is_a?(CustomizedLibxml::Node) && !node.equal?(native_child)
+            child_wrapper.replace_native!(node)
+          end
+          node
+        end
+
+        # PIs/comments buffered on :pis while the document had no root
+        # are spliced into the prolog ahead of the root the moment a
+        # root is installed (set_root or Document#add_child).
+        def flush_pending_prolog(native_doc)
+          anchor = native_doc.root
+          return unless anchor
+
+          pis = attachments.get(native_doc, :pis)
+          return if pis.nil? || pis.empty?
+
+          attachments.set(native_doc, :pis, nil)
+          pis.each do |wrapper|
+            raw = unpatch_node(wrapper)
+            next unless raw
+
+            node = import_for_attachment(anchor, raw)
+            anchor.prev = node
+            if wrapper.is_a?(CustomizedLibxml::Node) && !node.equal?(raw)
+              wrapper.replace_native!(node)
+            end
           end
         end
 
