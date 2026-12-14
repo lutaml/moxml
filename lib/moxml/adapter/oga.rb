@@ -225,6 +225,8 @@ module Moxml
         end
 
         def set_namespace(element, ns_or_string)
+          return rebind_attribute(element, ns_or_string) if element.is_a?(::Oga::XML::Attribute)
+
           if ns_or_string.nil?
             element.namespace_name = nil
             # Drop any name prefix so the element is truly unqualified
@@ -242,6 +244,26 @@ module Moxml
           end
           element.namespace_name = ns_or_string.to_s
           element
+        end
+
+        # An attribute rebinding recreates the attribute under its
+        # owner: Oga memoizes Attribute#namespace inside the attribute
+        # object, so an in-place namespace_name= renames it in the tree
+        # but leaves the read on the old binding (#679). The fresh
+        # attribute carries a fresh memo, and the mutation-return
+        # contract hands the wrapper the new native.
+        def rebind_attribute(attr, ns_or_string)
+          owner = attr.element
+          return attr unless owner
+
+          owner.attributes.delete(attr)
+          replacement = ::Oga::XML::Attribute.new(
+            name: attr.name.to_s,
+            namespace_name: ns_or_string&.to_s,
+            value: attr.value,
+          )
+          owner.add_attribute(replacement)
+          replacement
         end
 
         def namespace(element)
