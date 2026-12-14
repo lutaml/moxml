@@ -287,6 +287,27 @@ first access, not at construction — `.size`/`.empty?`/`.first` on a
 (that path also skips the binding's per-node wrapper materialization
 entirely; see `LazyNodeSet` under the leptris adapter).
 
+=== Prewrapped set adoption memo
+
+The C-mint lanes (`children` on leptris, and now `elements` too) hand
+NodeSet rows that already carry the contract. Each pass used to run
+the per-row adoption probe regardless, and `#to_a` / `#[]` allocated
+a separate `wrapped_buffer` array. The set now records the
+`children_generation` at which a full pass observed every row in
+`@nodes` as an in-place adopted `Moxml::Node`, and switches
+`#each` / `#to_a` / `#[]` to raw-row passes until the generation
+advances or a push retires the memo. Measured on leptris (CPU-time
+medians):
+
+| pass | before | after |
+|---|---|---|
+| `walk+read (warm)` (YJIT, scoreboard vs raw nokogiri) | 586µs (1.29x) | 349µs (1.74x) |
+| `elements` warm walk + read (interp, 10x) | 8991µs | 7986µs (1.13x) |
+| `elements` + `to_a` passes (interp, 10x) | 1914µs | 1007µs (1.90x) |
+
+Measured under a loaded machine, so directional — the release
+scoreboard re-measures.
+
 === Mint priming and scoped invalidation
 
 `Node.wrap` resolves the adapter and node type once and primes both

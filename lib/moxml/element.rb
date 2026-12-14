@@ -188,11 +188,15 @@ module Moxml
     # filters at the engine level where the binding carries the face
     # (leptris bulk element children, nokogiri native), so interleaved
     # text/comment nodes never mint wrappers on hot traversals.
-    # Memo rides the children generation (#310's mutation clock).
+    # Memo rides the children generation (#310's mutation clock). The
+    # set is prewrapped on adapters whose element_children face mints
+    # contract-carrying rows (leptris C lane) — NodeSet's adoption
+    # memo switches those iterations to raw-row passes.
     def elements
       @elements = nil if @elements_gen != context.children_generation
       @elements_gen = context.children_generation
-      @elements ||= NodeSet.new(adapter.element_children(@native), context, self)
+      @elements ||= NodeSet.new(adapter.element_children(@native), context, self,
+                                prewrapped: adapter.element_children_prewrapped?)
     end
     alias element_children elements
 
