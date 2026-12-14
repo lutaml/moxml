@@ -2785,6 +2785,12 @@ module Moxml
           to_binding(node).element_children
         end
 
+        # The compiled-bundle arm above mints registered Identity
+        # classes — contract-carrying rows NodeSet iterates prewrapped.
+        def element_children_prewrapped?
+          NATIVE_READ_LAYER ? true : false
+        end
+
         def children(node, entity_bearing: false)
           # NATIVE_READ_LAYER gates the whole keep-path: it consults
           # NN_DOCUMENT (defined only with the native layer), and

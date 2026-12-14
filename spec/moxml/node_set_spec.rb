@@ -48,4 +48,39 @@ RSpec.describe Moxml::NodeSet do
       expect(doc.root.children.map { |c| c.is_a?(Moxml::Element) }.uniq).to eq([true])
     end
   end
+
+  describe "prewrapped adoption fast path (leptris)" do
+    let(:leptris_ctx) { Moxml.new(:leptris) }
+
+    it "handles repeated each, early break, indexed reads, to_a isolation, and push" do
+      doc = leptris_ctx.parse("<r><a/><b/><c/></r>")
+      set = doc.root.elements
+
+      # Early break must not mark unvisited rows adopted
+      seen = []
+      set.each do |node|
+        seen << node.name
+        break if node.name == "a"
+      end
+      expect(seen).to eq(["a"])
+      expect(set[2].name).to eq("c")
+      expect(set[-1].name).to eq("c")
+
+      # Full pass activates the adoption fast path; repeated passes match
+      expect(set.map(&:name)).to eq(%w[a b c])
+      expect(set.map(&:name)).to eq(%w[a b c])
+      expect(set.first.name).to eq("a")
+      expect(set.last.name).to eq("c")
+
+      # to_a returns an isolated copy (caller mutation must not corrupt the set)
+      arr = set.to_a
+      arr.clear
+      expect(set.to_a.map(&:name)).to eq(%w[a b c])
+
+      # Push retires the prewrapped fast path cleanly
+      extra = doc.create_element("d")
+      set << extra
+      expect(set.map(&:name)).to eq(%w[a b c d])
+    end
+  end
 end

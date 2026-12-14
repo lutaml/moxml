@@ -51,6 +51,13 @@ module Moxml
       @wrapped = nil
       @parent_node = parent_node
       @prewrapped = prewrapped
+      # Generation at which every element of @nodes was observed as an
+      # in-place adopted Moxml::Node (no shell wrappers, full pass
+      # completed without mutation). When equal to
+      # @context.children_generation, #each/#to_a/#[] serve @nodes
+      # directly without per-element adoption probes; any tree mutation
+      # or #<< retires it automatically.
+      @adopted_gen = nil
     end
 
     # The raw native nodes — adapter-internal work only (issue #26).
@@ -62,12 +69,25 @@ module Moxml
       @nodes = @lazy.to_a
     end
 
-    def each
-      return to_enum(:each) unless block_given?
+    def each(&block)
+      return to_enum(:each) unless block
 
       if @prewrapped
-        (@nodes || @lazy).each do |node|
-          yield adopt_prewrapped(node)
+        gen = @context.children_generation
+        if @nodes && @adopted_gen == gen
+          @nodes.each(&block)
+          return self
+        end
+        rows = @nodes || @lazy
+        len = @nodes&.length
+        all_direct = !@nodes.nil?
+        rows.each do |node|
+          adopted = adopt_prewrapped(node)
+          all_direct = false unless adopted.equal?(node)
+          yield adopted
+        end
+        if all_direct && @nodes.length == len && @context.children_generation == gen
+          @adopted_gen = gen
         end
         return self
       end
@@ -91,6 +111,15 @@ module Moxml
       when Integer
         actual = index.negative? ? native_size + index : index
         return nil unless actual >= 0 && actual < native_size
+
+        if @prewrapped
+          node = (@nodes || @lazy)[actual]
+          if @nodes && @adopted_gen == @context.children_generation
+            return node
+          end
+
+          return adopt_prewrapped(node)
+        end
 
         wrapped_buffer[actual] ||= wrap_with_parent((@nodes || @lazy)[actual])
       when Range
@@ -166,6 +195,27 @@ module Moxml
     end
 
     def to_a
+      if @prewrapped
+        gen = @context.children_generation
+        return @nodes.dup if @nodes && @adopted_gen == gen
+
+        rows = @nodes || @lazy
+        len = @nodes&.length
+        all_direct = !@nodes.nil?
+        result = Array.new(native_size)
+        i = 0
+        rows.each do |node|
+          adopted = adopt_prewrapped(node)
+          all_direct = false unless adopted.equal?(node)
+          result[i] = adopted
+          i += 1
+        end
+        if all_direct && @nodes.length == len && @context.children_generation == gen
+          @adopted_gen = gen
+        end
+        return result
+      end
+
       i = 0
       wrapped = wrapped_buffer
       (@nodes || @lazy).each do |node|
@@ -190,6 +240,8 @@ module Moxml
       # (`./@id/..`) lost the owner element (#474).
       wrapped_buffer << (node.is_a?(Node) ? node : nil)
       native_nodes << native_node
+      @prewrapped = false
+      @adopted_gen = nil
       self
     end
     alias push <<

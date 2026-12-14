@@ -278,6 +278,13 @@ module Moxml
           children(node).select { |child| node_type(child) == :element }
         end
 
+        # Whether #element_children answers contract-carrying rows that
+        # NodeSet can iterate prewrapped (the C-mint lanes). Default
+        # false: rows are raw natives and the wrapped-buffer path wraps.
+        def element_children_prewrapped?
+          false
+        end
+
         # Prefixed-attribute value fast path: adapters whose engine
         # resolves expanded-name (uri, local) lookups natively answer
         # the value here; others fall back to the resolver's
