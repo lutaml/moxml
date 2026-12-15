@@ -115,6 +115,19 @@ module Moxml
       # attached by the binding - no moxml FFI change.
       MINIMUM_BINDING_VERSION = "1.9.470.0"
 
+      # leptris-ruby#712 convergence: bindings >= 1.9.470.1 define
+      # `parent` ON ResultAttr (fd75e3a) — the detached XPath result
+      # row answers its owner element, so the row-direct namespace
+      # read AND rebind converge (before it, the rebind answered the
+      # named NotImplementedError). Behavioral probe on the binding's
+      # own definition, not a version gate: lockstep installs can
+      # publish out of order.
+      RESULT_ROW_OWNER_FACE =
+        if defined?(::Leptris::XML::ResultAttr)
+          ::Leptris::XML::ResultAttr.instance_method(:parent).owner ==
+            ::Leptris::XML::ResultAttr
+        end
+
       class << self
         # The element unit serializer takes indent (the binding's
         # to_xml kwargs face), so element-level to_xml(indent:) is

@@ -103,8 +103,8 @@ RSpec.describe "Namespace declarations across adapters" do
       # adapters rebind the SAME native without a generation bump.
       # The pin asserts the memo's one obligation — it never answers
       # differently from a fresh read of the native — on every lane,
-      # whatever that lane's rebinding face itself answers (the faces
-      # diverge; tracked separately).
+      # whatever that lane's rebinding face itself answers (on oga the
+      # row-direct faces diverge; D-27).
       it "never lets an attribute's memoized namespace diverge from its native" do
         root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
         attribute = root.at_xpath("*[local-name()='a']/@*[local-name()='k']")
@@ -117,22 +117,47 @@ RSpec.describe "Namespace declarations across adapters" do
         begin
           attribute.namespace = root.namespace_definitions.find { |ns| ns.prefix == "q" }
         rescue Moxml::NotImplementedError, NoMethodError
-          # leptris: the rebinding face is unsupported on result-set
-          # attributes — a detached XPath result row carries no owner
-          # element, so the adapter answers a named NotImplementedError
-          # (leptris-ruby#712); the memo obligation below still holds.
+          # leptris bindings before 1.9.470.1: the row carries no owner
+          # element, so the rebind answers the named
+          # NotImplementedError (leptris-ruby#712) — converged by the
+          # binding's ResultAttr owner face in 1.9.470.1; the memo
+          # obligation below still holds on every version.
           nil
         end
         expect(attribute.namespace&.uri).to eq(fresh_read.call)
       end
 
+      # The row-direct contract: the DETACHED XPath `@*` result row
+      # itself resolves its prefix in scope, rebinds, and reflects the
+      # rebind in the tree — no trip through the element's attribute
+      # surface. Converged on nokogiri, rexml, ox, libxml, and leptris
+      # (leptris bindings >= 1.9.470.1 wire the result-row owner face,
+      # leptris-ruby#712). oga's rows carry no owner element — D-27.
+      def row_direct_namespace_lane?(name)
+        return false if name == :oga # D-27
+
+        return Moxml::Adapter::Leptris::RESULT_ROW_OWNER_FACE if name == :leptris
+
+        true
+      end
+      it "resolves and rebinds through the detached XPath row itself" do
+        unless row_direct_namespace_lane?(adapter_name)
+          skip adapter_name == :oga ? "oga rows carry no owner element (D-27)" : "requires the leptris result-row owner face (leptris >= 1.9.470.1)"
+        end
+        root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
+        element = root.at_xpath("*[local-name()='a']")
+        row = element.at_xpath("@p:k")
+
+        expect(row.namespace&.uri).to eq("http://p.org/")
+        row.namespace = root.namespace_definitions.find { |ns| ns.prefix == "q" }
+        expect(row.namespace&.uri).to eq("http://q.org/")
+        expect(element.to_xml).to include("q:k")
+      end
+
       # The full attribute-namespace contract, through the element's
       # attribute surface (the element-referenced wrapper carries the
       # owner on every adapter): the prefix resolves in scope, the
-      # rebind reaches the tree. On the leptris lane the DETACHED
-      # XPath `@*` rows cannot answer — the binding's result rows
-      # carry no owner element (leptris-ruby#712) — so the element
-      # surface is the documented path there.
+      # rebind reaches the tree.
       it "resolves an attribute's prefix and reflects a rebind in the tree" do
         root = ctx.parse('<r xmlns:p="http://p.org/" xmlns:q="http://q.org/"><a p:k="v"/></r>').root
         element = root.at_xpath("*[local-name()='a']")
