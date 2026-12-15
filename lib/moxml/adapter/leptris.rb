@@ -105,7 +105,15 @@ module Moxml
       # "finish all"): a test-pin wave (the bounded lane's line-table
       # contract on the valws>0 class) - no engine behavior change. No
       # new exported symbols - no FFI attachment change.
-      MINIMUM_BINDING_VERSION = "1.9.469.0"
+      # Raised 1.9.469.0 -> 1.9.470.0 (2026-12-15, owner directive):
+      # the platform set was complete at raise time (14 entries) and
+      # the wave carries the xpath result-node owner export
+      # (leptris_xpath_result_node_owner, engine 9d6d2df - the #679
+      # attribute-namespace anchor), the #2352 flat-page parser
+      # phases, the one-shot SAX fast path (2.0-9.9x), and the
+      # serialize compaction fast paths. One new exported symbol,
+      # attached by the binding - no moxml FFI change.
+      MINIMUM_BINDING_VERSION = "1.9.470.0"
 
       class << self
         # The element unit serializer takes indent (the binding's
