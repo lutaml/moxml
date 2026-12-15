@@ -113,15 +113,19 @@ module Moxml
       # phases, the one-shot SAX fast path (2.0-9.9x), and the
       # serialize compaction fast paths. One new exported symbol,
       # attached by the binding - no moxml FFI change.
-      MINIMUM_BINDING_VERSION = "1.9.470.0"
+      # Raised 1.9.470.0 -> 1.9.470.1 (2026-12-16): the platform set
+      # completed (14 entries) and the wave wires the ResultAttr owner
+      # face (fd75e3a, leptris-ruby#712) - the row-direct
+      # attribute-namespace contract is floor-guaranteed from here.
+      MINIMUM_BINDING_VERSION = "1.9.470.1"
 
       # leptris-ruby#712 convergence: bindings >= 1.9.470.1 define
       # `parent` ON ResultAttr (fd75e3a) — the detached XPath result
       # row answers its owner element, so the row-direct namespace
       # read AND rebind converge (before it, the rebind answered the
-      # named NotImplementedError). Behavioral probe on the binding's
-      # own definition, not a version gate: lockstep installs can
-      # publish out of order.
+      # named NotImplementedError). Floor-guaranteed since the 470.1
+      # raise; the behavioral probe stays for introspection and the
+      # out-of-order lockstep guard.
       RESULT_ROW_OWNER_FACE =
         if defined?(::Leptris::XML::ResultAttr)
           ::Leptris::XML::ResultAttr.instance_method(:parent).owner ==
