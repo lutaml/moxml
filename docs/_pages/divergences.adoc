@@ -210,4 +210,17 @@ Oga's registration path flushes its namespace caches and the
 nearest-declaration precedence is lost. Pinned in
 `spec/consistency/namespace_declarations_spec.rb`. Decided permanent
 with the adapter's deprecation (#552).
+
+| D-27
+| oga
+| An XPath-minted attribute result row (`element.at_xpath("@p:k")`)
+carries no owner element: the row-direct namespace read answers nil
+and the row-direct rebind raises `NoMethodError`, while the same
+attribute through the element's attribute surface
+(`element.attributes`) resolves and rebinds correctly (#679's
+converged path). leptris's rows carry the owner face since binding
+1.9.470.1 (leptris-ruby#712); nokogiri, rexml, ox and libxml rows
+carry it natively. Pinned in
+`spec/consistency/namespace_declarations_spec.rb`. Decided permanent
+with the adapter's deprecation (#491/#552).
 |===
