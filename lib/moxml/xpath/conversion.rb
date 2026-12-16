@@ -35,6 +35,87 @@ module Moxml
         [left, right]
       end
 
+      # Evaluates an XPath 1.0 §3.4 comparison where an operand may be
+      # a node-set: the comparison is existential over the set's nodes
+      # (true when SOME node satisfies it), so an empty node-set
+      # satisfies nothing — an absent attribute answers false for
+      # both `=` and `!=` (issue #697), and a multi-node set is not
+      # judged by its first node alone.
+      #
+      # @param [Object] left
+      # @param [Object] right
+      # @param [Symbol] operator :eq :neq :lt :gt :lte :gte
+      # @return [Boolean]
+      def self.compare(left, right, operator)
+        left_nodes = node_set_nodes(left)
+        right_nodes = node_set_nodes(right)
+
+        if left_nodes && right_nodes
+          left_nodes.any? do |ln|
+            lv = to_string(ln)
+            right_nodes.any? { |rn| compare_scalar(lv, to_string(rn), operator) }
+          end
+        elsif left_nodes
+          compare_node_set(left_nodes, right, operator, true)
+        elsif right_nodes
+          compare_node_set(right_nodes, left, operator, false)
+        else
+          compare_scalar(left, right, operator)
+        end
+      end
+
+      # The nodes of a node-set operand — a bare Node counts as a
+      # one-node set (the engine yields single nodes for `.` etc.).
+      # nil for scalar operands.
+      def self.node_set_nodes(value)
+        if value.is_a?(Moxml::NodeSet)
+          value.to_a
+        elsif value.is_a?(Moxml::Node)
+          [value]
+        end
+      end
+
+      def self.compare_node_set(nodes, other, operator, set_on_left)
+        if boolean?(other)
+          bool = !nodes.empty?
+          return set_on_left ? compare_scalar(bool, other, operator) : compare_scalar(other, bool, operator)
+        end
+
+        nodes.any? do |node|
+          value = to_string(node)
+          set_on_left ? compare_scalar(value, other, operator) : compare_scalar(other, value, operator)
+        end
+      end
+
+      def self.compare_scalar(left, right, operator)
+        case operator
+        when :eq, :neq
+          l, r = equality_operands(left, right)
+          operator == :eq ? l == r : l != r
+        else
+          l = to_float(left)
+          r = to_float(right)
+          case operator
+          when :lt then l < r
+          when :gt then l > r
+          when :lte then l <= r
+          when :gte then l >= r
+          end
+        end
+      end
+
+      # XPath 1.0 scalar equality operands: boolean wins over number
+      # wins over string.
+      def self.equality_operands(left, right)
+        if boolean?(left) || boolean?(right)
+          [to_boolean(left), to_boolean(right)]
+        elsif left.is_a?(Numeric) || right.is_a?(Numeric)
+          [to_float(left), to_float(right)]
+        else
+          [to_string(left), to_string(right)]
+        end
+      end
+
       # Converts a value to an XPath string.
       #
       # @param [Object] value

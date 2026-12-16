@@ -785,82 +785,32 @@ module Moxml
 
       # Comparison: = (equality)
       def on_eq(ast, input, &block)
-        conv = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          mass_assign([left, right], conv.to_compatible_types(left, right))
-            .followed_by do
-              operation = left.eq(right)
-
-              block ? operation.if_true(&block) : operation
-            end
-        end
+        comparison(ast, input, :eq, &block)
       end
 
       # Comparison: != (inequality)
       def on_neq(ast, input, &block)
-        conv = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          mass_assign([left, right], conv.to_compatible_types(left, right))
-            .followed_by do
-              operation = left != right
-
-              block ? operation.if_true(&block) : operation
-            end
-        end
+        comparison(ast, input, :neq, &block)
       end
 
       # Comparison: < (less than)
       def on_lt(ast, input, &block)
-        conversion = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          lval = conversion.to_float(left)
-          rval = conversion.to_float(right)
-          operation = lval < rval
-
-          block ? conversion.to_boolean(operation).if_true(&block) : operation
-        end
+        comparison(ast, input, :lt, &block)
       end
 
       # Comparison: > (greater than)
       def on_gt(ast, input, &block)
-        conversion = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          lval = conversion.to_float(left)
-          rval = conversion.to_float(right)
-          operation = lval > rval
-
-          block ? conversion.to_boolean(operation).if_true(&block) : operation
-        end
+        comparison(ast, input, :gt, &block)
       end
 
       # Comparison: <= (less than or equal)
       def on_lte(ast, input, &block)
-        conversion = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          lval = conversion.to_float(left)
-          rval = conversion.to_float(right)
-          operation = lval <= rval
-
-          block ? conversion.to_boolean(operation).if_true(&block) : operation
-        end
+        comparison(ast, input, :lte, &block)
       end
 
       # Comparison: >= (greater than or equal)
       def on_gte(ast, input, &block)
-        conversion = literal(Moxml::XPath::Conversion)
-
-        operator(ast, input) do |left, right|
-          lval = conversion.to_float(left)
-          rval = conversion.to_float(right)
-          operation = lval >= rval
-
-          block ? conversion.to_boolean(operation).if_true(&block) : operation
-        end
+        comparison(ast, input, :gte, &block)
       end
 
       # Arithmetic: + (addition)
@@ -1942,6 +1892,52 @@ module Moxml
         left_var.assign(left_ast)
           .followed_by(right_var.assign(right_ast))
           .followed_by { yield left_var, right_var }
+      end
+
+      # Helper: Generate code for an XPath comparison operator (=, !=,
+      # <, >, <=, >=).
+      #
+      # Unlike #operator's first-node collapse (right for the scalar
+      # operators, and for functions that take a node-set's first
+      # node), comparisons are existential over a node-set's nodes
+      # (XPath 1.0 §3.4): the operand keeps its whole node-set and the
+      # runtime comparison (Conversion.compare) answers whether SOME
+      # node satisfies it. An empty node-set compares false for every
+      # operator — including != (issue #697).
+      def comparison(ast, input, operator_name, &block)
+        conv = literal(Moxml::XPath::Conversion)
+
+        left, right = ast.children
+        left_var = unique_literal(:op_left)
+        right_var = unique_literal(:op_right)
+
+        left_var.assign(comparison_operand(left, input))
+          .followed_by(right_var.assign(comparison_operand(right, input)))
+          .followed_by do
+            operation = conv.compare(left_var, right_var, symbol(operator_name))
+
+            block ? operation.if_true(&block) : operation
+          end
+      end
+
+      # Evaluates one operand of a comparison: a node-set-producing
+      # AST is materialized into its NodeSet (the same accumulation
+      # try_match_first_node performs, without the [0] collapse);
+      # every other AST processes as usual.
+      def comparison_operand(ast, input)
+        return process(ast, input) unless return_nodeset?(ast)
+
+        matched_set = unique_literal(:matched_set)
+        context_var = context_literal
+        nodeset_class = const_ref("Moxml", "NodeSet")
+        empty_array = Ruby::Node.new(:array, [])
+
+        matched_set.assign(Ruby::Node.new(:send, [nodeset_class, "new",
+                                                  empty_array, context_var]))
+          .followed_by do
+            process(ast, input) { |node| matched_set.push(node) }
+          end
+          .followed_by { matched_set }
       end
 
       # Helper: Try to match first node in a set, otherwise process as usual
