@@ -336,6 +336,70 @@ RSpec.describe Moxml::XPath::Conversion do
     end
   end
 
+  describe ".compare" do
+    let(:doc) do
+      context.parse(
+        '<a xmlns="urn:x"><e id="noattr"/><e id="empty" language=""/>' \
+        '<e id="en" language="en"/></a>',
+      )
+    end
+
+    it "answers false for an empty node-set on both = and != (XPath 1.0 §3.4)" do
+      empty = doc.xpath("//xmlns:x")
+
+      expect(described_class.compare(empty, "", :eq)).to be(false)
+      expect(described_class.compare(empty, "", :neq)).to be(false)
+    end
+
+    it "is true when SOME node in the node-set satisfies the comparison" do
+      languages = doc.xpath("//xmlns:e/@language")
+
+      expect(described_class.compare(languages, "en", :eq)).to be(true)
+      expect(described_class.compare(languages, "en", :neq)).to be(true)
+      expect(described_class.compare(languages, "", :eq)).to be(true)
+      expect(described_class.compare(languages, "", :neq)).to be(true)
+    end
+
+    it "compares two node-sets existentially on their string-values" do
+      languages = doc.xpath("//xmlns:e/@language")
+      ids = doc.xpath("//xmlns:e/@id")
+      noattr_id = doc.xpath("//xmlns:e[@id='noattr']/@id")
+
+      # ["", "en"] against ["noattr", "empty", "en"] shares "en".
+      expect(described_class.compare(languages, ids, :eq)).to be(true)
+      expect(described_class.compare(noattr_id, languages, :eq)).to be(false)
+      expect(described_class.compare(languages, languages, :eq)).to be(true)
+      expect(described_class.compare(languages, languages, :neq)).to be(true)
+    end
+
+    it "compares scalar operands with XPath conversions" do
+      expect(described_class.compare("10", 10, :eq)).to be(true)
+      expect(described_class.compare("x", "x", :neq)).to be(false)
+      expect(described_class.compare(2, 10, :lt)).to be(true)
+      expect(described_class.compare(10, 2, :lt)).to be(false)
+    end
+
+    it "compares a node-set against a number existentially" do
+      numbers = doc.xpath("//xmlns:e/@n")
+      expect(described_class.compare(numbers, 1, :eq)).to be(false)
+
+      doc = context.parse('<a><e n="1"/><e n="10"/></a>')
+      numbers = doc.xpath("//e/@n")
+      expect(described_class.compare(numbers, 10, :eq)).to be(true)
+      expect(described_class.compare(numbers, 10, :gt)).to be(false)
+      expect(described_class.compare(numbers, 5, :gt)).to be(true)
+    end
+
+    it "converts a node-set to a boolean when compared with a boolean" do
+      present = doc.xpath("//xmlns:e/@language")
+      empty = doc.xpath("//xmlns:x")
+
+      expect(described_class.compare(present, true, :eq)).to be(true)
+      expect(described_class.compare(empty, false, :eq)).to be(true)
+      expect(described_class.compare(empty, true, :eq)).to be(false)
+    end
+  end
+
   describe "edge cases" do
     it "handles Float::INFINITY in to_boolean" do
       expect(described_class.to_boolean(Float::INFINITY)).to be(true)

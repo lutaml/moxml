@@ -152,6 +152,29 @@ RSpec.describe "XPath idioms across adapters" do
         expect(doc.at_xpath("count(//a)")).to eq(1.0)
       end
 
+      # XPath 1.0 §3.4 comparison semantics: node-set operands compare
+      # existentially — true when SOME node in the set satisfies the
+      # comparison — and an empty node-set satisfies nothing (so an
+      # absent attribute answers false for `!=` as well as for `=`).
+      # Pinned from issue #697: the Ruby engine collapsed the set to
+      # its first node (nil when absent), turning `nil != ""` true.
+      it "compares node-sets existentially (an absent attribute is never unequal)" do
+        doc = ctx.parse(
+          '<a xmlns="urn:x"><e id="noattr"/><e id="empty" language=""/>' \
+          '<e id="en" language="en"/></a>',
+        )
+        ids = ->(q) { doc.xpath(q).map { |n| n["id"] } }
+
+        expect(ids.call('//xmlns:e[@language != ""]')).to eq(["en"])
+        expect(ids.call('//xmlns:e[@language = ""]')).to eq(["empty"])
+        expect(ids.call('//xmlns:e[@language != "en"]')).to eq(["empty"])
+        expect(ids.call('//xmlns:e[@language = "en"]')).to eq(["en"])
+
+        expect(doc.xpath('//xmlns:e/@language != ""')).to be(true)
+        expect(doc.xpath('//xmlns:e/@something != "x"')).to be(false)
+        expect(doc.xpath('//xmlns:e/@something = "x"')).to be(false)
+      end
+
       # The parent of an attribute node is its OWNER element
       # (XPath 1.0 section 2.2) — the load-bearing arm of standoc's
       # svg id disambiguation (#474).
