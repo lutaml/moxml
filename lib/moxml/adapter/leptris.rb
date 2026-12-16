@@ -117,7 +117,13 @@ module Moxml
       # completed (14 entries) and the wave wires the ResultAttr owner
       # face (fd75e3a, leptris-ruby#712) - the row-direct
       # attribute-namespace contract is floor-guaranteed from here.
-      MINIMUM_BINDING_VERSION = "1.9.470.1"
+      # Raised 1.9.470.1 -> 1.10.0.0 (2026-12-16): the #2352
+      # flat-page node-contract release - the register-promoted page
+      # loop is the default parse lane (LEPTRIS_PAGE_LOOP=0 selects the
+      # classic lane for bisection), plus the big-endian SWAR
+      # first-hit fix (s390x stall, #2298 law). Zero public-header
+      # diff; handles stable; platform set complete (14 entries).
+      MINIMUM_BINDING_VERSION = "1.10.0.0"
 
       # leptris-ruby#712 convergence: bindings >= 1.9.470.1 define
       # `parent` ON ResultAttr (fd75e3a) — the detached XPath result
