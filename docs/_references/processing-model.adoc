@@ -31,7 +31,7 @@ Pins:: none
    `rake conformance:export` distills the expectations into
    `conformance/moxml-conformance.json` — the cross-language dataset
    (7 families, 177 cases at schema 5) that the Rust
-   (link:https://github.com/lutaml/moxml-rs[moxml-rs]) and TypeScript
+   (link:https://github.com/moxml/moxml-rs[moxml-rs]) and TypeScript
    (link:https://github.com/lutaml/moxml-ts[@lutaml/moxml]) tiers run
    row-for-row; a runner mismatch on any row is a model finding. See
    the site's xref:conformance.adoc[conformance dataset] page.

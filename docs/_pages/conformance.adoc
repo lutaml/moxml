@@ -85,7 +85,7 @@ PRs that cite the model section they enforce.
 specs — pins every row through every available adapter.
 
 |Rust
-|link:https://github.com/lutaml/moxml-rs[moxml-rs] — the dataset
+|link:https://github.com/moxml/moxml-rs[moxml-rs] — the dataset
 vendored at its release pin, driven by `cargo test`.
 
 |TypeScript

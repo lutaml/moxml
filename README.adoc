@@ -4,7 +4,7 @@
 :toc-title: Contents
 :source-highlighter: highlight.js
 
-image:https://github.com/lutaml/moxml/workflows/rake/badge.svg["Build Status", link="https://github.com/lutaml/moxml/actions?workflow=rake"]
+image:https://github.com/moxml/moxml/workflows/rake/badge.svg["Build Status", link="https://github.com/moxml/moxml/actions?workflow=rake"]
 
 toc::[]
 
@@ -28,14 +28,14 @@ across engines — semantics may not. Where an engine cannot deliver a
 capability, it fails loudly (a named error); where an engine genuinely
 diverges, the divergence is registered and pinned — never silent. The model is
 specified normatively in the
-https://lutaml.github.io/moxml/_references/processing-model[Processing Model]
+https://www.moxml.org/moxml/references/processing-model/[Processing Model]
 document, pinned as executable expectations in the consistency suite, and its
 known engine differences are tracked in the
-https://lutaml.github.io/moxml/_pages/divergences[divergence register]. The
+https://www.moxml.org/moxml/divergences/[divergence register]. The
 expectations are also exported as data — the
-https://lutaml.github.io/moxml/_pages/conformance[conformance dataset]
+https://www.moxml.org/moxml/conformance/[conformance dataset]
 (7 families, 177 cases at schema 5), driven row-for-row by the Rust
-(https://github.com/lutaml/moxml-rs[moxml-rs]) and TypeScript
+(https://github.com/moxml/moxml-rs[moxml-rs]) and TypeScript
 (https://github.com/lutaml/moxml-ts[@lutaml/moxml]) tiers, so a runner
 mismatch on any row is a model finding, not a dialect difference.
 
