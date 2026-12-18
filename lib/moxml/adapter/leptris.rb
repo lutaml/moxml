@@ -127,7 +127,13 @@ module Moxml
       # builtins validate their items, redefined-group self refs bind
       # to the original, circular groups are rejected. Platform set
       # complete (14 entries); relaton moved to the ~> 1.10.1 line.
-      MINIMUM_BINDING_VERSION = "1.10.1.0"
+      # Raised 1.10.1.0 -> 1.10.2.0 (2026-12-18, owner directive): the
+      # nightly-fuzz crash fix — parser compact offsets are doc-aware
+      # when the parse arena spills (the >1TB int32 pointer-difference
+      # truncation made //@* read attr->name_view out of bounds, ASan
+      # heap-buffer-overflow in vm_apply_axis_attribute). Zero
+      # public-header diff; platform set complete (14 entries).
+      MINIMUM_BINDING_VERSION = "1.10.2.0"
 
       # leptris-ruby#712 convergence: bindings >= 1.9.470.1 define
       # `parent` ON ResultAttr (fd75e3a) — the detached XPath result
