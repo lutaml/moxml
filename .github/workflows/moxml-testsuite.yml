@@ -10,7 +10,7 @@ on:
       - '**.adoc'
   workflow_dispatch:
 
-# The data gate runs against THIS checkout: lutaml/moxml-testsuite is
+# The data gate runs against THIS checkout: moxml/moxml-testsuite is
 # the data-definition repository — the canonical home of the
 # conformance dataset. Its identity gate regenerates the dataset from
 # THIS checkout's case tables (rake conformance:export) and fails when
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/checkout@v6
         with:
-          repository: lutaml/moxml-testsuite
+          repository: moxml/moxml-testsuite
           path: testsuite
       - uses: ruby/setup-ruby@v1
         with:

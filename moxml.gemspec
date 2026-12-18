@@ -16,7 +16,7 @@ Gem::Specification.new do |spec|
     Nokogiri, Oga, REXML, Ox, HeadedOx and LibXML.
   DESCRIPTION
 
-  spec.homepage = "https://github.com/lutaml/moxml"
+  spec.homepage = "https://github.com/moxml/moxml-ruby"
   spec.license = "BSD-2-Clause"
 
   spec.bindir = "exe"
