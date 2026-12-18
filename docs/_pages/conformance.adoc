@@ -89,12 +89,12 @@ specs — pins every row through every available adapter.
 vendored at its release pin, driven by `cargo test`.
 
 |TypeScript
-|link:https://github.com/lutaml/moxml-ts[@lutaml/moxml] — fetches the
+|link:https://github.com/moxml/moxml-ts[@lutaml/moxml] — fetches the
 pinned wasm bundles (`scripts/fetch-wasm.sh`), drives the families
 through the engine and model faces with vitest.
 
 |Data repository
-|link:https://github.com/lutaml/moxml-testsuite[moxml-testsuite] — the
+|link:https://github.com/moxml/moxml-testsuite[moxml-testsuite] — the
 dataset's canonical home: the committed answers as data
 (`tests/moxml-conformance.json`), a JSON Schema for every row, and
 gem-free gates (structure + identity against this repo's export).
